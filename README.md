@@ -23,6 +23,23 @@ Outros computadores da rede acessam por `http://IP-DESTA-MAQUINA:3333`; para iss
 Login de teste (dados fictícios do seed): `admin@barbearia.test` / `admin123`.
 Para recomeçar com o banco de exemplo, apague `api/data/barbearia.db` e inicie de novo.
 
+## Subir num servidor (pelo GitHub)
+
+Precisa de Node.js 22.5 ou mais novo (usa `node:sqlite`) e git.
+
+```sh
+git clone https://github.com/ibrahimzayedx-ui/navalha.git
+cd navalha
+PORT=3333 sh iniciar.sh
+```
+
+Para atualizar depois: `git pull` e rode `sh iniciar.sh` de novo.
+
+- O banco não vai para o GitHub. No primeiro start o servidor cria `api/data/barbearia.db` com dados de demonstração e os logins de teste (`admin@barbearia.test` / `admin123`). **Troque essas senhas antes de abrir para clientes.**
+- Faça backup da pasta `api/data/`: lá ficam o banco, a chave de login (`.jwt-secret`) e as credenciais da Meta.
+- Outro caminho para o banco: variável `DB_FILE`. Chave de login fixa: variável `JWT_SECRET`.
+- Para manter rodando após fechar o terminal, use um gerenciador como `pm2 start iniciar.sh --name navalha` ou um serviço systemd.
+
 ## Desenvolvimento
 - API: `npm --prefix api run dev` (porta 3333)
 - Painel com recarga automática: `npm --prefix web run dev` (porta 5180, encaminha /api para a 3333)
