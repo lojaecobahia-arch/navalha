@@ -28,7 +28,7 @@ Para recomeçar com o banco de exemplo, apague `api/data/barbearia.db` e inicie 
 Precisa de Node.js 22.5 ou mais novo (usa `node:sqlite`) e git.
 
 ```sh
-git clone https://github.com/ibrahimzayedx-ui/navalha.git
+git clone https://github.com/lojaecobahia-arch/navalha.git
 cd navalha
 PORT=3333 sh iniciar.sh
 ```
