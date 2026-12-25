@@ -18,9 +18,21 @@ function NovaComanda({ aberto, fechar, criada }: { aberto: boolean; fechar: () =
   const filial = useAppSelector((s) => s.ui.filial);
   const [clientes, setClientes] = useState<any[]>([]);
   const [cliente, setCliente] = useState<any>(null);
+  const [ags, setAgs] = useState<any[]>([]);
+  const [ag, setAg] = useState<number>(0); // 0 = sem agendamento
   useEffect(() => { if (aberto) { setCliente(null); api.get('/cadastros/clientes').then((r) => setClientes(r.data)).catch(alertaErro); } }, [aberto]);
+  useEffect(() => {
+    let vale = true;
+    setAgs([]); setAg(0);
+    if (cliente) api.get(`/comandas/agendamentos/${cliente.id}`, { params: { filial } }).then((r) => { if (vale) { setAgs(r.data); setAg(r.data[0]?.id || 0); } }).catch(alertaErro);
+    return () => { vale = false; };
+  }, [cliente, filial]);
   const criar = async () => {
-    try { const { data } = await api.post('/comandas', { cliente_id: cliente?.id, filial_id: filial }); fechar(); criada(data.id); } catch (e) { alertaErro(e); }
+    try {
+      const { data } = ag ? await api.post(`/agendamentos/${ag}/comanda`) : await api.post('/comandas', { cliente_id: cliente?.id, filial_id: filial });
+      if (data.fora?.length) toast(`Fora do cadastro, lance à mão: ${data.fora.join(', ')}`, 'info');
+      fechar(); criada(data.id);
+    } catch (e) { alertaErro(e); }
   };
   return (
     <Dialog open={aberto} onClose={fechar} fullWidth maxWidth="xs">
@@ -28,6 +40,13 @@ function NovaComanda({ aberto, fechar, criada }: { aberto: boolean; fechar: () =
       <DialogContent>
         <Autocomplete sx={{ mt: 1 }} options={clientes} value={cliente} onChange={(_, v) => setCliente(v)} getOptionLabel={(o: any) => o.nome}
           isOptionEqualToValue={(a: any, b: any) => a.id === b.id} renderInput={(p) => <TextField {...p} label="Cliente (opcional)" />} />
+        {!!ags.length && (
+          <TextField select fullWidth sx={{ mt: 2.5 }} label="Agendamento" value={ag} onChange={(e) => setAg(Number(e.target.value))}
+            helperText={ag ? 'A comanda já abre com os serviços e o profissional deste horário.' : 'A comanda abre vazia.'}>
+            {ags.map((a) => <MenuItem key={a.id} value={a.id}>{dataBR(a.inicio.slice(0, 10))} {a.inicio.slice(11, 16)} · {a.servicos} · {a.profissional}</MenuItem>)}
+            <MenuItem value={0}>Sem agendamento</MenuItem>
+          </TextField>
+        )}
       </DialogContent>
       <DialogActions sx={{ p: 2.5 }}><Button onClick={fechar}>Cancelar</Button><Button variant="contained" onClick={criar}>Abrir comanda</Button></DialogActions>
     </Dialog>

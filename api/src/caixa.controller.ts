@@ -41,6 +41,15 @@ export class ComandasController {
        WHERE co.filial_id = ? ${s ? 'AND co.status = ?' : ''} ORDER BY co.status = 'aberta' DESC, co.data DESC, co.id DESC`, ...p);
   }
 
+  /** Horários do cliente, de hoje em diante, que ainda não têm comanda: a Nova comanda começa por eles. */
+  @Get('agendamentos/:cliente')
+  semComanda(@Param('cliente') cliente: string, @Query('filial') f?: string) {
+    return this.db.all(
+      `SELECT a.id, a.inicio, a.servicos, p.nome profissional FROM agendamentos a JOIN profissionais p ON p.id = a.profissional_id
+       WHERE a.cliente_id = ? AND a.filial_id = ? AND a.comanda_id IS NULL AND a.status NOT IN ('faltou', 'cancelado') AND a.inicio >= ? ORDER BY a.inicio LIMIT 20`,
+      Number(cliente), filialDe(f), hoje());
+  }
+
   @Get(':id')
   detalhe(@Param('id') id: string) {
     const c = this.db.get<any>('SELECT co.*, c.nome cliente, c.telefone FROM comandas co LEFT JOIN clientes c ON c.id = co.cliente_id WHERE co.id = ?', Number(id));

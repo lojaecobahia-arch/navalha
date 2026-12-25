@@ -11,13 +11,13 @@ import { lerDinheiro, useFormasComanda } from '../financeiro';
 
 const cent = (v: number) => Math.round(v * 100) / 100;
 const bruto = (i: any) => cent(i.qtd * i.valor_unit);
-const quando = (s: string) => `${dataBR(s.slice(0, 10))} ${s.slice(11, 16)}`;
+const quando = (s: string) => `${dataBR(s.slice(0, 10))} ${s.slice(11, 16)}:00`;
 type Descontos = Record<number, number>;
 
 function Tabela({ cab, linhas }: { cab: string[]; linhas: (string | number)[][] }) {
   return (
     <TableContainer>
-      <Table>
+      <Table sx={{ '& th, & td': { border: '1px solid', borderColor: 'divider' }, '& th': { textTransform: 'none', letterSpacing: 0, fontSize: 15, fontWeight: 600, color: 'text.primary', bgcolor: 'transparent' }, '& tbody tr': { bgcolor: 'action.hover' } }}>
         <TableHead><TableRow>{cab.map((c) => <TableCell key={c}>{c}</TableCell>)}</TableRow></TableHead>
         <TableBody>{linhas.map((l, i) => <TableRow key={i}>{l.map((v, j) => <TableCell key={j}>{v}</TableCell>)}</TableRow>)}</TableBody>
       </Table>
@@ -29,7 +29,7 @@ const Vazio = ({ texto }: { texto: string }) => <Typography variant="h6" textAli
 
 /** Itens de um tipo (serviço ou produto) com o desconto dado em cada um. */
 function Itens({ rotulo, itens, desc, setDesc }: { rotulo: string; itens: any[]; desc: Descontos; setDesc: (d: Descontos) => void }) {
-  const [item, setItem] = useState<number | ''>(itens.length === 1 ? itens[0].id : '');
+  const [item, setItem] = useState<number | ''>('');
   const [valor, setValor] = useState(0);
   const sel = itens.find((i) => i.id === item);
   const passou = !!sel && valor > bruto(sel);
@@ -46,7 +46,7 @@ function Itens({ rotulo, itens, desc, setDesc }: { rotulo: string; itens: any[];
           error={passou} helperText={passou ? 'Maior que o valor do item' : undefined} />
         <Tooltip title="Aplicar desconto"><span>
           <Button variant="contained" color="success" aria-label="Aplicar desconto" disabled={!sel || passou || valor === (desc[sel.id] || 0)}
-            onClick={() => { setDesc({ ...desc, [sel.id]: valor }); if (itens.length > 1) { setItem(''); setValor(0); } }} sx={{ minWidth: 56, height: 56 }}><Add /></Button>
+            onClick={() => { setDesc({ ...desc, [sel.id]: valor }); setItem(''); setValor(0); }} sx={{ minWidth: 56, height: 56 }}><Add /></Button>
         </span></Tooltip>
       </Stack>
       <Tabela cab={[rotulo, 'Valor com desconto']} linhas={itens.map((i) => [nome(i), brl(bruto(i) - (desc[i.id] || 0))])} />
@@ -102,10 +102,9 @@ export default function FecharComanda() {
   const valores: [string, number][] = [['Total dos serviços', tServ], ['Desconto em serviços', dServ], ['Total dos produtos', tProd], ['Desconto em produtos', dProd], ['Total da comanda', total]];
   return (
     <Box>
-      <Typography variant="h5" mb={3}>Fechar comanda #{c.id}{c.cliente && ` · ${c.cliente}`}</Typography>
-
       <Secao titulo="Agendamentos" sub="Agendamentos adicionados na comanda.">
-        {c.agendamentos.length ? <Tabela cab={['Cliente', 'Data e hora do agendamento', 'Total dos serviços']} linhas={c.agendamentos.map((a: any) => [a.cliente || '—', quando(a.inicio), brl(tServ)])} />
+        {c.agendamentos.length || c.cliente ? <Tabela cab={['Cliente', 'Data e hora do agendamento', 'Total dos serviços']}
+          linhas={c.agendamentos.length ? c.agendamentos.map((a: any) => [a.cliente || '—', quando(a.inicio), brl(tServ)]) : [[c.cliente, 'Sem agendamento', brl(tServ)]]} />
           : <Vazio texto="Nenhum agendamento adicionado!" />}
       </Secao>
       <Secao titulo="Produtos" sub="Produtos adicionados na comanda.">
@@ -117,8 +116,8 @@ export default function FecharComanda() {
 
       <Secao titulo="Valores">
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 3 }}>
-          {valores.map(([rot, v]) => <TextField key={rot} label={rot} value={brl(v)} slotProps={{ input: { readOnly: true } }}
-            {...(rot === 'Total da comanda' && { focused: true, sx: { '& input, & label': { fontWeight: 700 } } })} />)}
+          {valores.map(([rot, v]) => <TextField key={rot} label={rot} value={brl(v)} sx={{ '& input': { color: 'text.secondary' } }} slotProps={{ input: { readOnly: true } }}
+            {...(rot === 'Total da comanda' && { focused: true, sx: { '& input, & label': { fontWeight: 700 }, '& input': { color: 'text.secondary', fontWeight: 700 } } })} />)}
         </Box>
       </Secao>
 

@@ -263,7 +263,7 @@ const ESPECIAIS: [string, string[]][] = [
   ['/academia/favoritos', ['Academia', 'Favoritos']],
   ['/academia/equipe', ['Academia', 'Equipe']],
   ['/academia/curadoria', ['Academia', 'Curadoria']],
-  ['/caixa/comandas/fechar/', ['Caixa', 'Comandas', 'Fechar comanda']],
+  ['/caixa/comandas/fechar/', ['Fechar comanda']],
   ['/academia/trilha/', ['Academia', 'Trilha']],
   ['/academia/aula/', ['Academia', 'Aula']],
   ['/academia/gerenciar', ['Academia', 'Gerenciar cursos']],

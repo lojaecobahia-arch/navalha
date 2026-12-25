@@ -87,6 +87,17 @@ test('fechar comanda', async (t) => {
   const g = await nova();
   assert.equal((await fechar(g.id, { pagamentos: [], descontos: g.itens.map((i) => ({ item_id: i.id, valor: i.qtd * i.valor_unit })) })).body.recebido, 0);
 
+  // Nova comanda oferece os horários do cliente que ainda não têm comanda, e a comanda sai com serviço, valor e profissional
+  const cli = op.clientes[0], livres = async () => (await req('GET', `/comandas/agendamentos/${cli.id}?filial=1`)).body;
+  const marcar = async (hora) => (await req('POST', '/agendamentos', { profissional_id: p1.id, cliente_id: cli.id, servicos: [s1.id], data: '2031-01-07', hora })).body.id;
+  const a1 = await marcar('10:00'), a2 = await marcar('15:00');
+  await req('PATCH', `/agendamentos/${a2}`, { status: 'faltou' });
+  const l = await livres();
+  assert.ok(l.some((x) => x.id === a1 && x.profissional === p1.nome)); assert.ok(!l.some((x) => x.id === a2));
+  const ca = (await req('GET', `/comandas/${(await req('POST', `/agendamentos/${a1}/comanda`)).body.id}`)).body;
+  assert.deepEqual([ca.cliente, ca.agendamentos[0].cliente, ca.agendamentos[0].inicio, ca.itens[0].profissional, ca.itens[0].descricao.startsWith(s1.nome), ca.total > 0], [cli.nome, cli.nome, '2031-01-07T10:00', p1.nome, true, true]);
+  assert.ok(!(await livres()).some((x) => x.id === a1));
+
   // Banco antigo: o desconto da comanda inteira vira desconto por item, sem mudar a comissão
   await parar();
   const db = new DatabaseSync(arq);
