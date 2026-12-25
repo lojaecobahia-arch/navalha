@@ -11,7 +11,7 @@ export type Resultado = { blocos: Bloco[]; resumo?: string };
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const FORMAS: Record<string, string> = {
-  dinheiro: 'Dinheiro', pix: 'Pix', credito: 'Cartão de crédito', debito: 'Cartão de débito', navalha_pay: 'Navalha Pay',
+  dinheiro: 'Dinheiro', pix: 'Pix', credito: 'Cartão de crédito', debito: 'Cartão de débito', cartao_cadastrado: 'Cartão cadastrado', navalha_pay: 'Navalha Pay',
   cortesia: 'Cortesia', convenio: 'Convênio', vale_presente: 'Vale presente', outros: 'Outros',
 };
 const forma = (k?: string) => (k ? FORMAS[k] || k : '—');
@@ -167,7 +167,7 @@ export class RelatoriosController {
       `SELECT c.id comanda, f.nome filial, cl.nome cliente, t.forma_pagamento, SUM(t.valor) valor, COALESCE(c.fechada_em, c.data) quando,
               (SELECT GROUP_CONCAT(DISTINCT pr.nome) FROM comanda_itens i JOIN profissionais pr ON pr.id = i.profissional_id WHERE i.comanda_id = c.id) profissional
        FROM transacoes t JOIN comandas c ON c.id = t.comanda_id JOIN filiais f ON f.id = t.filial_id LEFT JOIN clientes cl ON cl.id = c.cliente_id
-       WHERE t.tipo = 'avulso' AND t.data BETWEEN ? AND ?${w} GROUP BY c.id ORDER BY quando DESC`, ...p)
+       WHERE t.tipo = 'avulso' AND t.data BETWEEN ? AND ?${w} GROUP BY c.id, t.forma_pagamento ORDER BY quando DESC`, ...p)
       .map((l) => ({ ...l, tipo: 'Crédito', forma: forma(l.forma_pagamento), valor_comanda: l.valor, valor_caixa: null, nome_op: '—', desc_op: '—' }));
     const caixa = (num(q.cliente) || num(q.profissional)) ? [] : this.db.all<any>(
       `SELECT m.tipo, m.valor, m.motivo, m.criado_em quando, f.nome filial FROM caixa_movimentos m JOIN caixas cx ON cx.id = m.caixa_id

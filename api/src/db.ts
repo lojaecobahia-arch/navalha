@@ -171,6 +171,14 @@ function migrar(db: DatabaseSync) {
     db.exec(`UPDATE comanda_itens SET criado_em = (SELECT COALESCE(c.fechada_em, c.data || 'T09:00') FROM comandas c WHERE c.id = comanda_id)`);
     db.exec(`UPDATE comanda_itens SET entregue_em = criado_em WHERE tipo = 'produto' AND comanda_id IN (SELECT id FROM comandas WHERE status = 'fechada')`);
   }
+  // Desconto por item: o das comandas antigas era da comanda inteira, rateado pelo valor de cada item
+  if (!cols('comanda_itens').includes('desconto')) {
+    add('comanda_itens', 'desconto', 'REAL NOT NULL DEFAULT 0');
+    db.exec(`UPDATE comanda_itens SET desconto = qtd * valor_unit * (SELECT c.desconto / c.total FROM comandas c WHERE c.id = comanda_id)
+      WHERE comanda_id IN (SELECT id FROM comandas WHERE desconto > 0 AND total > 0)`);
+  }
+  db.exec(`INSERT INTO formas_pagamento (nome, uso, chave, prazo, taxa_pct) SELECT 'Cartão cadastrado', 'comanda', 'cartao_cadastrado', 'aprazo', taxa_pct
+    FROM formas_pagamento WHERE uso = 'comanda' AND chave = 'credito' AND NOT EXISTS (SELECT 1 FROM formas_pagamento WHERE chave = 'cartao_cadastrado') LIMIT 1`);
 }
 
 /** Tabelas que valem para todas as barbearias. Todas as outras são de cada barbearia, no arquivo dela. */

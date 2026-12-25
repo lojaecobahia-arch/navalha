@@ -1,0 +1,98 @@
+// Fechar comanda: descontos por item, várias formas de pagamento, caixa, comissão e reabertura.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+test('fechar comanda', async (t) => {
+  const base = 'http://127.0.0.1:3393/api', dir = mkdtempSync(path.join(tmpdir(), 'navalha-')), arq = path.join(dir, 't.db');
+  let p, tk;
+  const subir = async () => {
+    p = spawn(process.execPath, [path.join(import.meta.dirname, '../dist/main.js')], { env: { ...process.env, PORT: '3393', DB_FILE: arq }, stdio: 'ignore' });
+    for (let i = 0; ; i++) { try { await fetch(`${base}/auth/me`); break; } catch (e) { if (i > 120) throw e; await new Promise((r) => setTimeout(r, 300)); } }
+  };
+  const parar = async () => { p.kill(); await new Promise((r) => p.once('exit', r)); };
+  t.after(async () => { await parar(); rmSync(dir, { recursive: true, force: true }); });
+  await subir();
+  const req = async (method, url, body) => {
+    const r = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', ...(tk && { Authorization: `Bearer ${tk}` }) }, body: body && JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  const sql = (q, ...a) => { const d = new DatabaseSync(arq); try { return d.prepare(q).all(...a); } finally { d.close(); } };
+  tk = (await req('POST', '/auth/login', { email: 'admin@barbearia.test', senha: 'admin123' })).body.token;
+  const formas = (await req('GET', '/financeiro/cadastros/formas-comanda')).body.map((f) => f.nome);
+  for (const f of ['Dinheiro', 'Pix', 'Cortesia', 'Convênio', 'Outros', 'Vale presente', 'Cartão de crédito', 'Cartão de débito', 'Cartão cadastrado']) assert.equal(formas.filter((x) => x === f).length, 1, f);
+
+  const op = (await req('GET', '/agenda/opcoes?filial=1')).body, [p1, p2] = op.profissionais, [s1] = op.servicos;
+  const prod = (await req('GET', '/cadastros/produtos')).body[0];
+  const nova = async () => {
+    const id = (await req('POST', '/comandas', { filial_id: 1 })).body.id;
+    await req('POST', `/comandas/${id}/itens`, { tipo: 'servico', ref_id: s1.id, valor_unit: 30, profissional_id: p1.id });
+    await req('POST', `/comandas/${id}/itens`, { tipo: 'servico', ref_id: s1.id, valor_unit: 50, profissional_id: p2.id });
+    return (await req('POST', `/comandas/${id}/itens`, { tipo: 'produto', ref_id: prod.id, qtd: 3, valor_unit: 3.33 })).body;
+  };
+  const atual = async () => (await req('GET', '/caixa/atual?filial=1')).body.caixa;
+  const fechar = (id, b) => req('PATCH', `/comandas/${id}/fechar`, b);
+  const c = await nova(), [i1, , i3] = c.itens; // 30 + 50 + 9,99 = 89,99
+  if (await atual()) await req('POST', '/caixa/fechar', { filial_id: 1, saldo_informado: 0, ignorarComandas: true });
+  assert.equal((await fechar(c.id, { pagamentos: [{ forma: 'pix', valor: 89.99 }] })).status, 400); // sem caixa aberto
+  await req('POST', '/caixa/abrir', { filial_id: 1, saldo_inicial: 0 });
+  const cx = (await atual()).id, estoque = () => sql('SELECT estoque_atual e FROM produtos WHERE id = ?', prod.id)[0].e, antes = estoque();
+  const desc = [{ item_id: i1.id, valor: 10 }, { item_id: i3.id, valor: 0.99 }]; // sobra 79,00: 70 de serviço e 9 de produto
+
+  for (const [b, porque] of [
+    [{ descontos: desc, pagamentos: [{ forma: 'pix', valor: 78.99 }] }, 'falta'], [{ descontos: desc, pagamentos: [{ forma: 'pix', valor: 79.01 }] }, 'passa'],
+    [{ descontos: desc, pagamentos: [{ forma: 'inventada', valor: 79 }] }, 'forma'], [{ descontos: desc, pagamentos: [{ forma: 'pix', valor: 89 }, { forma: 'pix', valor: -10 }] }, 'negativo'],
+    [{ descontos: [{ item_id: i1.id, valor: 30.01 }], pagamentos: [{ forma: 'pix', valor: 59.98 }] }, 'desconto maior'], [{ descontos: [{ item_id: i1.id, valor: -1 }], pagamentos: [{ forma: 'pix', valor: 90.99 }] }, 'desconto negativo'],
+    [{ descontos: [{ item_id: 999999, valor: 1 }], pagamentos: [{ forma: 'pix', valor: 88.99 }] }, 'item de outra'], [{ pagamentos: [] }, 'sem pagamento'],
+    [{ caixa_id: cx + 1, pagamentos: [{ forma: 'pix', valor: 89.99 }] }, 'outro caixa'], [{ forma_pagamento: 'pix', desconto: 5 }, 'tela antiga'],
+  ]) assert.equal((await fechar(c.id, b)).status, 400, porque);
+  assert.equal((await req('GET', `/comandas/${c.id}`)).body.status, 'aberta'); assert.equal(estoque(), antes);
+
+  // Três formas, com o cartão cobrindo parte do serviço e parte do produto
+  const ok = await fechar(c.id, { caixa_id: cx, descontos: desc, pagamentos: [{ forma: 'dinheiro', valor: 60 }, { forma: 'credito', valor: 15.5 }, { forma: 'pix', valor: 3.5 }] });
+  assert.equal(ok.status, 200); assert.equal(ok.body.recebido, 79);
+  const d = (await req('GET', `/comandas/${c.id}`)).body;
+  assert.deepEqual([d.status, d.total, d.desconto, d.forma_pagamento], ['fechada', 89.99, 10.99, 'dinheiro']);
+  assert.deepEqual(d.pagamentos.map((x) => [x.forma, x.valor]), [['dinheiro', 60], ['credito', 15.5], ['pix', 3.5]]);
+  assert.deepEqual(sql('SELECT categoria c, ROUND(SUM(valor), 2) v FROM transacoes WHERE comanda_id = ? GROUP BY 1 ORDER BY 1', c.id).map((x) => [x.c, x.v]), [['Produtos', 9], ['Serviços', 70]]);
+  assert.equal(estoque(), antes - 3);
+  const r = await atual();
+  assert.equal(r.totalEntradas, 79); assert.equal(r.esperadoDinheiro, 60); // só o dinheiro entra na gaveta
+  assert.equal((await req('GET', `/caixa/${cx}/comandas`)).body.comandas.find((x) => x.id === c.id).forma.split(' + ').length, 3);
+  assert.equal((await fechar(c.id, { pagamentos: [{ forma: 'pix', valor: 79 }] })).status, 400); // não recebe duas vezes
+  const dia = new Date().toLocaleDateString('sv');
+  const mov = (await req('GET', `/relatorios/movimentacoes?de=${dia}&ate=${dia}`)).body.blocos[0].linhas.filter((l) => l.comanda === c.id);
+  assert.deepEqual(mov.map((l) => l.valor_comanda).sort((a, b) => a - b), [3.5, 15.5, 60]);
+
+  // Comissão num mês sem outros atendimentos
+  const comissao = async () => {
+    sql("UPDATE comandas SET fechada_em = '2020-03-10T10:00' WHERE id = ?", c.id);
+    const f = (await req('POST', '/comissoes/fechamentos', { de: '2020-03-01', ate: '2020-03-31' })).body.id;
+    return sql('SELECT profissional_id p, servicos_base v FROM comissao_linhas WHERE fechamento_id = ?', f).sort((a, b) => a.v - b.v).map((x) => [x.p, x.v]);
+  };
+  assert.deepEqual(await comissao(), [[p1.id, 20], [p2.id, 50]]); // o desconto pesa só em quem fez o serviço
+
+  // Reabrir desfaz tudo
+  assert.equal((await req('PATCH', `/comandas/${c.id}/reabrir`)).status, 200);
+  const re = (await req('GET', `/comandas/${c.id}`)).body;
+  assert.deepEqual([re.status, re.desconto, re.pagamentos.length, re.itens.reduce((s, i) => s + i.desconto, 0)], ['aberta', 0, 0, 0]);
+  assert.equal(estoque(), antes); assert.equal((await atual()).totalEntradas, 0);
+
+  // Totem (uma forma só) e comanda toda descontada
+  assert.equal((await fechar(c.id, { forma_pagamento: 'pix', desconto: 0 })).body.recebido, 89.99);
+  const g = await nova();
+  assert.equal((await fechar(g.id, { pagamentos: [], descontos: g.itens.map((i) => ({ item_id: i.id, valor: i.qtd * i.valor_unit })) })).body.recebido, 0);
+
+  // Banco antigo: o desconto da comanda inteira vira desconto por item, sem mudar a comissão
+  await parar();
+  const db = new DatabaseSync(arq);
+  db.exec('ALTER TABLE comanda_itens DROP COLUMN desconto'); db.exec("DELETE FROM formas_pagamento WHERE chave = 'cartao_cadastrado'");
+  db.prepare('UPDATE comandas SET desconto = 9 WHERE id = ?').run(c.id); db.close();
+  await subir();
+  assert.deepEqual(await comissao(), [[p1.id, 27], [p2.id, 45]]); // 30 e 50 menos 10%
+  assert.equal(sql("SELECT COUNT(*) n FROM formas_pagamento WHERE chave = 'cartao_cadastrado'")[0].n, 1);
+});

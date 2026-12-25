@@ -47,6 +47,8 @@ export class ComandasController {
     if (!c) throw new NotFoundException();
     c.itens = this.db.all(
       `SELECT i.*, p.nome profissional FROM comanda_itens i LEFT JOIN profissionais p ON p.id = i.profissional_id WHERE i.comanda_id = ? ORDER BY i.id`, c.id);
+    c.agendamentos = this.db.all('SELECT a.id, a.inicio, cl.nome cliente FROM agendamentos a LEFT JOIN clientes cl ON cl.id = a.cliente_id WHERE a.comanda_id = ? ORDER BY a.inicio', c.id);
+    c.pagamentos = this.db.all('SELECT forma_pagamento forma, SUM(valor) valor FROM transacoes WHERE comanda_id = ? GROUP BY forma_pagamento ORDER BY MIN(id)', c.id);
     return c;
   }
 
@@ -94,37 +96,59 @@ export class ComandasController {
     return this.detalhe(String(c.id));
   }
 
-  /** Fecha a comanda: precisa de caixa aberto, baixa estoque e lança a entrada no financeiro. */
+  /**
+   * Fecha a comanda: precisa de caixa aberto, baixa estoque e lança as entradas no financeiro.
+   * Recebe `pagamentos` [{ forma, valor }] e `descontos` [{ item_id, valor }]; o totem manda só `forma_pagamento`, que paga tudo.
+   */
   @Patch(':id/fechar')
   fechar(@Param('id') id: string, @Body() b: any) {
     const c = this.aberta(id);
-    const fp = String(b?.forma_pagamento || '');
-    if (!this.db.get("SELECT 1 FROM formas_pagamento WHERE uso = 'comanda' AND ativo = 1 AND chave = ?", fp)) throw new BadRequestException('Forma de pagamento inválida.');
-    const desconto = Math.max(0, Math.round((Number(b?.desconto) || 0) * 100) / 100);
     const caixa = this.db.get<any>('SELECT * FROM caixas WHERE filial_id = ? AND fechado_em IS NULL', c.filial_id);
     if (!caixa) throw new BadRequestException('Abra o caixa antes de receber a comanda (Caixa → Fechamento de caixa).');
-    const itens = this.db.all<any>('SELECT * FROM comanda_itens WHERE comanda_id = ?', c.id);
+    if (b?.caixa_id && Number(b.caixa_id) !== caixa.id) throw new BadRequestException('Este caixa já foi fechado. Atualize a página e escolha o caixa aberto.');
+    if (!b?.pagamentos && Number(b?.desconto)) throw new BadRequestException('A tela mudou. Atualize a página para dar desconto.');
+    const cent = (v: any) => Math.round(Number(v) * 100);
+    const itens = this.db.all<any>('SELECT * FROM comanda_itens WHERE comanda_id = ?', c.id).map((i) => ({ ...i, bruto: cent(i.qtd * i.valor_unit), desc: 0 }));
     if (!itens.length) throw new BadRequestException('A comanda não tem itens.');
-    const total = itens.reduce((s, i) => s + i.qtd * i.valor_unit, 0);
-    if (desconto > total) throw new BadRequestException('O desconto é maior que o total.');
+    for (const d of Array.isArray(b?.descontos) ? b.descontos : []) {
+      const i = itens.find((x) => x.id === Number(d?.item_id));
+      if (!i) throw new BadRequestException('Um item com desconto saiu da comanda. Atualize a página.');
+      i.desc = cent(d.valor);
+      if (!(i.desc >= 0 && i.desc <= i.bruto)) throw new BadRequestException(`O desconto de ${i.descricao} é maior que o valor do item.`);
+    }
+    const bruto = itens.reduce((s, i) => s + i.bruto, 0), desconto = itens.reduce((s, i) => s + i.desc, 0), liquido = bruto - desconto;
+
+    const pags: { forma: string; valor: number }[] = (Array.isArray(b?.pagamentos) ? b.pagamentos : [{ forma: b?.forma_pagamento, valor: liquido / 100 }])
+      .map((p: any) => ({ forma: String(p?.forma || ''), valor: cent(p?.valor) }));
+    for (const p of pags) {
+      if (!this.db.get("SELECT 1 FROM formas_pagamento WHERE uso = 'comanda' AND ativo = 1 AND chave = ?", p.forma)) throw new BadRequestException('Escolha a forma de pagamento.');
+      if (!(p.valor > 0) && liquido > 0) throw new BadRequestException('Informe o valor de cada forma de pagamento.');
+    }
+    const pago = pags.reduce((s, p) => s + p.valor, 0);
+    if (pago !== liquido) throw new BadRequestException(`Os pagamentos somam R$ ${(pago / 100).toFixed(2).replace('.', ',')}, mas o total da comanda é R$ ${(liquido / 100).toFixed(2).replace('.', ',')}.`);
+    const principal = [...pags].sort((x, y) => y.valor - x.valor)[0]?.forma ?? null; // o detalhe de cada forma fica nas transações
 
     this.db.tx(() => {
-      const grupos: Record<string, number> = {};
-      for (const i of itens) grupos[i.tipo] = (grupos[i.tipo] || 0) + i.qtd * i.valor_unit;
-      for (const [tipo, v] of Object.entries(grupos)) {
-        const liquido = Math.round((v - desconto * (v / total)) * 100) / 100;
-        if (liquido <= 0) continue;
+      const falta: Record<string, number> = { servico: 0, produto: 0 };
+      for (const i of itens) falta[i.tipo] += i.bruto - i.desc;
+      // Cada pagamento cobre primeiro os serviços e depois os produtos, para a soma por forma e por categoria fechar no centavo
+      for (const p of pags) for (const tipo of ['servico', 'produto']) {
+        const v = Math.min(p.valor, falta[tipo]);
+        if (v <= 0) continue;
+        p.valor -= v; falta[tipo] -= v;
         this.db.run(`INSERT INTO transacoes (filial_id, data, valor, tipo, descricao, forma_pagamento, categoria, comanda_id, caixa_id)
                      VALUES (?, ?, ?, 'avulso', ?, ?, ?, ?, ?)`,
-          c.filial_id, hoje(), liquido, `Comanda #${c.id}`, fp, tipo === 'produto' ? 'Produtos' : 'Serviços', c.id, caixa.id);
+          c.filial_id, hoje(), v / 100, `Comanda #${c.id}`, p.forma, tipo === 'produto' ? 'Produtos' : 'Serviços', c.id, caixa.id);
       }
-      for (const i of itens.filter((x) => x.tipo === 'produto'))
-        this.db.run('UPDATE produtos SET estoque_atual = estoque_atual - ? WHERE id = ?', i.qtd, i.ref_id);
+      for (const i of itens) {
+        if (i.tipo === 'produto') this.db.run('UPDATE produtos SET estoque_atual = estoque_atual - ? WHERE id = ?', i.qtd, i.ref_id);
+        if (i.desc) this.db.run('UPDATE comanda_itens SET desconto = ? WHERE id = ?', i.desc / 100, i.id);
+      }
       this.db.run("UPDATE comandas SET status = 'fechada', total = ?, desconto = ?, forma_pagamento = ?, fechada_em = ? WHERE id = ?",
-        Math.round(total * 100) / 100, desconto, fp, agora(), c.id);
+        bruto / 100, desconto / 100, principal, agora(), c.id);
     });
     this.ev.emit('agenda:alterada', { data: hoje() });
-    return { ok: true, recebido: Math.round((total - desconto) * 100) / 100 };
+    return { ok: true, recebido: liquido / 100 };
   }
 
   /** Reabre uma comanda recebida num caixa que ainda está aberto: desfaz o recebimento e devolve o estoque. */
@@ -139,6 +163,7 @@ export class ComandasController {
       this.db.run('DELETE FROM transacoes WHERE comanda_id = ?', c.id);
       for (const i of this.db.all<any>("SELECT * FROM comanda_itens WHERE comanda_id = ? AND tipo = 'produto'", c.id))
         this.db.run('UPDATE produtos SET estoque_atual = estoque_atual + ? WHERE id = ?', i.qtd, i.ref_id);
+      this.db.run('UPDATE comanda_itens SET desconto = 0 WHERE comanda_id = ?', c.id);
       this.db.run("UPDATE comandas SET status = 'aberta', desconto = 0, forma_pagamento = NULL, fechada_em = NULL WHERE id = ?", c.id);
     });
     this.ev.emit('agenda:alterada', { data: hoje() });
@@ -282,10 +307,10 @@ export class CaixaController {
     const cx = this.db.get<any>('SELECT * FROM caixas WHERE id = ?', Number(id));
     if (!cx) throw new NotFoundException('Caixa não encontrado.');
     const comandas = this.db.all(
-      `SELECT co.id, co.fechada_em, co.forma_pagamento, fp.nome forma, c.nome cliente, SUM(t.valor) total,
+      `SELECT co.id, co.fechada_em, co.forma_pagamento, REPLACE(GROUP_CONCAT(DISTINCT COALESCE(fp.nome, t.forma_pagamento)), ',', ' + ') forma, c.nome cliente, SUM(t.valor) total,
          (SELECT p.nome FROM comanda_itens i JOIN profissionais p ON p.id = i.profissional_id WHERE i.comanda_id = co.id ORDER BY i.id LIMIT 1) profissional
        FROM transacoes t JOIN comandas co ON co.id = t.comanda_id LEFT JOIN clientes c ON c.id = co.cliente_id
-       LEFT JOIN formas_pagamento fp ON fp.uso = 'comanda' AND fp.chave = co.forma_pagamento
+       LEFT JOIN (SELECT chave, MAX(nome) nome FROM formas_pagamento WHERE uso = 'comanda' GROUP BY chave) fp ON fp.chave = t.forma_pagamento
        WHERE t.caixa_id = ? GROUP BY co.id ORDER BY co.fechada_em, co.id`, cx.id);
     return { caixa: cx, comandas };
   }

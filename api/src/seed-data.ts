@@ -222,7 +222,7 @@ export function cadastrosFinanceiros(db: DatabaseSync) {
   const fc: [string, string, string, number][] = [
     ['Dinheiro', 'dinheiro', 'avista', 0], ['Pix', 'pix', 'avista', 0], ['Cortesia', 'cortesia', 'avista', 0], ['Convênio', 'convenio', 'avista', 0],
     ['Outros', 'outros', 'avista', 0], ['Vale presente', 'vale_presente', 'avista', 0], ['Cartão de crédito', 'credito', 'aprazo', 3.49],
-    ['Cartão de débito', 'debito', 'aprazo', 1.39], ['Navalha Pay', 'navalha_pay', 'aprazo', 2.49],
+    ['Cartão de débito', 'debito', 'aprazo', 1.39], ['Cartão cadastrado', 'cartao_cadastrado', 'aprazo', 3.49], ['Navalha Pay', 'navalha_pay', 'aprazo', 2.49],
   ];
   for (const [n, k, p, t] of fc) run("INSERT INTO formas_pagamento (nome, uso, chave, prazo, taxa_pct) VALUES (?, 'comanda', ?, ?, ?)", n, k, p, t);
   const fd: Record<string, number> = {};

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link as RouterLink, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Alert, Autocomplete, Avatar, Box, Button, Card, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, Link,
   List, ListItemButton, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
@@ -11,7 +11,7 @@ import Inventory2 from '@mui/icons-material/Inventory2';
 import PointOfSale from '@mui/icons-material/PointOfSale';
 import ReceiptLong from '@mui/icons-material/ReceiptLong';
 import { api, alertaErro, brl, confirmar, dataBR, iniciais, socket, toast } from '../api';
-import { lerDinheiro, nomeForma, useFormasComanda } from '../financeiro';
+import { nomeForma } from '../financeiro';
 import { useAppSelector } from '../store';
 
 function NovaComanda({ aberto, fechar, criada }: { aberto: boolean; fechar: () => void; criada: (id: number) => void }) {
@@ -38,10 +38,8 @@ function Detalhe({ id, mudou }: { id: number; mudou: (removida?: boolean) => voi
   const [c, setC] = useState<any>(null);
   const [op, setOp] = useState<any>({ servicos: [], produtos: [], profissionais: [] });
   const [item, setItem] = useState<any>({ tipo: 'servico', ref: null, qtd: 1, profissional_id: '' });
-  const [receber, setReceber] = useState(false);
-  const [pag, setPag] = useState({ forma: 'pix', desconto: 0, descTxt: brl(0) });
   const filial = useAppSelector((s) => s.ui.filial);
-  const formas = useFormasComanda();
+  const nav = useNavigate();
 
   const carregar = useCallback(() => { api.get(`/comandas/${id}`).then((r) => setC(r.data)).catch(alertaErro); }, [id]);
   useEffect(() => { carregar(); }, [carregar]);
@@ -64,12 +62,6 @@ function Detalhe({ id, mudou }: { id: number; mudou: (removida?: boolean) => voi
   const remover = async (i: any) => {
     try { const { data } = await api.delete(`/comandas/${id}/itens/${i.id}`); setC(data); mudou(); } catch (e) { alertaErro(e); }
   };
-  const fechar = async () => {
-    try {
-      const { data } = await api.patch(`/comandas/${id}/fechar`, { forma_pagamento: pag.forma, desconto: pag.desconto });
-      setReceber(false); toast(`Recebido ${brl(data.recebido)}`); carregar(); mudou();
-    } catch (e) { alertaErro(e); }
-  };
   const cancelar = async () => {
     if (!(await confirmar(`Cancelar a comanda #${c.id}?`, 'Os itens serão descartados.'))) return;
     try { await api.delete(`/comandas/${id}`); toast('Comanda cancelada'); mudou(true); } catch (e) { alertaErro(e); }
@@ -81,7 +73,7 @@ function Detalhe({ id, mudou }: { id: number; mudou: (removida?: boolean) => voi
         <Avatar sx={{ bgcolor: 'var(--nv-primaria-claro)', color: 'primary.main', width: 48, height: 48 }}>{c.cliente ? iniciais(c.cliente) : <ReceiptLong />}</Avatar>
         <Box flex={1}>
           <Typography variant="h6">Comanda #{c.id} · {c.cliente || 'Sem cliente'}</Typography>
-          <Typography color="text.secondary" fontSize={14}>{dataBR(c.data)}{c.fechada_em && ` · recebida ${c.fechada_em.slice(11)} em ${nomeForma(c.forma_pagamento)}`}</Typography>
+          <Typography color="text.secondary" fontSize={14}>{dataBR(c.data)}{c.fechada_em && ` · recebida ${c.fechada_em.slice(11)} em ${c.pagamentos.map((p: any) => (c.pagamentos.length > 1 ? `${nomeForma(p.forma)} ${brl(p.valor)}` : nomeForma(p.forma))).join(' + ') || nomeForma(c.forma_pagamento)}`}</Typography>
         </Box>
         <Chip label={aberta ? 'Aberta' : 'Fechada'} color={aberta ? 'warning' : 'default'} />
       </Stack>
@@ -111,7 +103,7 @@ function Detalhe({ id, mudou }: { id: number; mudou: (removida?: boolean) => voi
             {i.tipo === 'servico' ? <ContentCut color="primary" fontSize="small" /> : <Inventory2 color="warning" fontSize="small" />}
             <Box flex={1} minWidth={0}>
               <Typography fontWeight={600} noWrap>{i.qtd > 1 && `${i.qtd}× `}{i.descricao}</Typography>
-              <Typography fontSize={13} color="text.secondary">{brl(i.valor_unit)} un.{i.profissional && ` · ${i.profissional}`}</Typography>
+              <Typography fontSize={13} color="text.secondary">{brl(i.valor_unit)} un.{!!i.desconto && ` · desconto ${brl(i.desconto)}`}{i.profissional && ` · ${i.profissional}`}</Typography>
             </Box>
             <Typography fontWeight={600}>{brl(i.qtd * i.valor_unit)}</Typography>
             {aberta && <IconButton size="small" onClick={() => remover(i)}><DeleteOutline fontSize="small" /></IconButton>}
@@ -129,31 +121,10 @@ function Detalhe({ id, mudou }: { id: number; mudou: (removida?: boolean) => voi
           <Stack direction="row" spacing={1.5}>
             <Button color="error" onClick={cancelar}>Cancelar comanda</Button>
             <Button variant="contained" color="success" size="large" startIcon={<PointOfSale />} disabled={!c.itens.length}
-              onClick={() => { setPag({ forma: 'pix', desconto: 0, descTxt: brl(0) }); setReceber(true); }}>Receber</Button>
+              onClick={() => nav(`/caixa/comandas/fechar/${c.id}`)}>Fechar comanda</Button>
           </Stack>
         )}
       </Stack>
-
-      <Dialog open={receber} onClose={() => setReceber(false)} fullWidth maxWidth="xs">
-        <DialogTitle>Receber comanda #{c.id}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} mt={1}>
-            <TextField select label="Forma de pagamento" value={pag.forma} onChange={(e) => setPag({ ...pag, forma: e.target.value })}>
-              {formas.map((x) => <MenuItem key={x.id} value={x.chave}>{x.nome}{x.taxa_pct ? ` (taxa ${String(x.taxa_pct).replace('.', ',')}%)` : ''}</MenuItem>)}
-            </TextField>
-            <TextField label="Desconto" value={pag.descTxt} onChange={(e) => { const n = lerDinheiro(e.target.value); setPag({ ...pag, desconto: n, descTxt: brl(n) }); }}
-              error={pag.desconto > c.total} helperText={pag.desconto > c.total ? 'Maior que o total' : ' '} />
-            <Alert severity="info" icon={false}>
-              <Typography>Total a receber</Typography>
-              <Typography sx={{ fontFamily: 'Fraunces, Georgia, serif', fontWeight: 700, fontSize: 26 }}>{brl(Math.max(0, c.total - pag.desconto))}</Typography>
-            </Alert>
-          </Stack>
-        </DialogContent>
-        <DialogActions sx={{ p: 2.5 }}>
-          <Button onClick={() => setReceber(false)}>Voltar</Button>
-          <Button variant="contained" color="success" onClick={fechar} disabled={pag.desconto > c.total}>Confirmar recebimento</Button>
-        </DialogActions>
-      </Dialog>
     </Card>
   );
 }

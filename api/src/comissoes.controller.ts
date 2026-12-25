@@ -108,9 +108,9 @@ export class ComissoesController {
   // ───────────── Cálculo ─────────────
   private calcular(de: string, ate: string, p: Param) {
     const profs = this.db.all<any>('SELECT id, nome, filial_id, comissao_servico_pct, comissao_produto_pct FROM profissionais WHERE ativo = 1 ORDER BY nome');
-    // Valor líquido de cada item: rateia o desconto da comanda pelo peso do item
+    // Valor líquido: o desconto pesa só no item em que foi dado
     const itens = this.db.all<any>(
-      `SELECT i.profissional_id, i.tipo, SUM(i.qtd * i.valor_unit * (CASE WHEN co.total > 0 THEN 1 - co.desconto / co.total ELSE 1 END)) v
+      `SELECT i.profissional_id, i.tipo, SUM(i.qtd * i.valor_unit - i.desconto) v
        FROM comanda_itens i JOIN comandas co ON co.id = i.comanda_id
        WHERE co.status = 'fechada' AND i.profissional_id IS NOT NULL AND substr(COALESCE(co.fechada_em, co.data), 1, 10) BETWEEN ? AND ?
        GROUP BY i.profissional_id, i.tipo`, de, ate);

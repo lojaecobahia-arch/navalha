@@ -25,6 +25,7 @@ import Saque from './pages/Saque';
 import TransacoesFin from './pages/TransacoesFin';
 import Cadastro from './pages/Cadastro';
 import Comandas from './pages/Comandas';
+import FecharComanda from './pages/FecharComanda';
 import HistoricoCaixas from './pages/HistoricoCaixas';
 import ListaClientes, { ClienteForm, ClientesBloqueados, ClientesRecompras, NovoBloqueioCliente } from './pages/Clientes';
 import EntradaSaida, { EstoqueAtual, NovoMovimentoEstoque, VerMovimentoEstoque } from './pages/Estoque';
@@ -130,6 +131,7 @@ function Painel() {
           <Route path="/assinaturas/transacoes" element={<TransacoesFin />} />
           <Route path="/cadastros/:tabela" element={<Cadastro />} />
           <Route path="/caixa/comandas" element={<Comandas />} />
+          <Route path="/caixa/comandas/fechar/:id" element={<FecharComanda />} />
           <Route path="/caixa/fechamento" element={<FechamentoCaixa />} />
           <Route path="/caixa/historico" element={<HistoricoCaixas />} />
           <Route path="/empresa/dados" element={<EmpresaDados />} />
