@@ -114,6 +114,14 @@ export class ComissoesController {
        FROM comanda_itens i JOIN comandas co ON co.id = i.comanda_id
        WHERE co.status = 'fechada' AND i.profissional_id IS NOT NULL AND substr(COALESCE(co.fechada_em, co.data), 1, 10) BETWEEN ? AND ?
        GROUP BY i.profissional_id, i.tipo`, de, ate);
+    // Comanda clube: serviço pago à parte por quem era assinante no dia
+    const clube = this.db.all<any>(
+      `SELECT i.profissional_id, SUM(i.qtd * i.valor_unit - i.desconto) v
+       FROM comanda_itens i JOIN comandas co ON co.id = i.comanda_id
+       WHERE co.status = 'fechada' AND i.tipo = 'servico' AND substr(COALESCE(co.fechada_em, co.data), 1, 10) BETWEEN ? AND ?
+         AND EXISTS (SELECT 1 FROM assinaturas a WHERE a.cliente_id = co.cliente_id AND a.data_inicio <= substr(COALESCE(co.fechada_em, co.data), 1, 10)
+           AND (a.cancelada_em IS NULL OR substr(a.cancelada_em, 1, 10) >= substr(COALESCE(co.fechada_em, co.data), 1, 10)))
+       GROUP BY i.profissional_id`, de, ate);
     const fichas = this.db.all<any>(
       `SELECT profissional_id, COUNT(*) n FROM agendamentos WHERE com_plano = 1 AND status = 'finalizado' AND substr(inicio, 1, 10) BETWEEN ? AND ?
        GROUP BY profissional_id`, de, ate);
@@ -127,10 +135,11 @@ export class ComissoesController {
       const sb = base('servico'), pb = base('produto');
       return {
         profissional_id: pr.id, servicos_base: sb, servicos: r2((sb * pr.comissao_servico_pct) / 100),
+        clube: r2(((clube.find((x) => x.profissional_id === pr.id)?.v || 0) * pr.comissao_servico_pct) / 100),
         produtos_base: pb, produtos: r2((pb * pr.comissao_produto_pct) / 100),
         fichas: f, pote: totalFichas ? r2((poteTotal * f) / totalFichas) : 0,
       };
-    }).filter((l) => l.servicos || l.produtos || l.pote);
+    });
     return { linhas, receita: r2(receita), potePct };
   }
 
@@ -146,20 +155,26 @@ export class ComissoesController {
     const calc = this.calcular(de, ate, this.param());
     let id = 0;
     this.db.tx(() => {
-      this.db.run("DELETE FROM comissao_fechamentos WHERE status = 'rascunho' AND de = ? AND ate = ?", de, ate);
-      const r = this.db.run('INSERT INTO comissao_fechamentos (de, ate, criado_por, pote_receita, pote_pct, criado_em) VALUES (?, ?, ?, ?, ?, ?)',
-        de, ate, req?.user?.nome || null, calc.receita, calc.potePct, agoraLocal());
-      id = Number(r.lastInsertRowid);
+      // Recalcular mantém o mesmo rascunho, com os vales, descontos e bônus já lançados
+      const dados = [req?.user?.nome || null, calc.receita, calc.potePct, agoraLocal()];
+      id = this.db.get<any>("SELECT id FROM comissao_fechamentos WHERE status = 'rascunho' AND de = ? AND ate = ?", de, ate)?.id
+        ?? Number(this.db.run('INSERT INTO comissao_fechamentos (de, ate) VALUES (?, ?)', de, ate).lastInsertRowid);
+      this.db.run('UPDATE comissao_fechamentos SET criado_por = ?, pote_receita = ?, pote_pct = ?, criado_em = ? WHERE id = ?', ...dados, id);
+      this.db.run('DELETE FROM comissao_linhas WHERE fechamento_id = ?', id);
       for (const l of calc.linhas)
-        this.db.run(`INSERT INTO comissao_linhas (fechamento_id, profissional_id, servicos_base, servicos, produtos_base, produtos, fichas, pote)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, id, l.profissional_id, l.servicos_base, l.servicos, l.produtos_base, l.produtos, l.fichas, l.pote);
+        this.db.run(`INSERT INTO comissao_linhas (fechamento_id, profissional_id, servicos_base, servicos, clube, produtos_base, produtos, fichas, pote)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, l.profissional_id, l.servicos_base, l.servicos, l.clube, l.produtos_base, l.produtos, l.fichas, l.pote);
+      // Ajuste de quem foi desativado depois: mantém a linha para o valor não sumir do total
+      this.db.run(`INSERT INTO comissao_linhas (fechamento_id, profissional_id) SELECT DISTINCT fechamento_id, profissional_id FROM comissao_ajustes
+                   WHERE fechamento_id = ? AND profissional_id NOT IN (SELECT profissional_id FROM comissao_linhas WHERE fechamento_id = ?)`, id, id);
     });
     return { id };
   }
 
   private totais(id: number) {
     const linhas = this.db.all<any>(
-      `SELECT l.*, p.nome profissional FROM comissao_linhas l JOIN profissionais p ON p.id = l.profissional_id WHERE l.fechamento_id = ? ORDER BY p.nome`, id);
+      `SELECT l.*, p.nome profissional, p.filial_id, fi.nome filial FROM comissao_linhas l JOIN profissionais p ON p.id = l.profissional_id
+       LEFT JOIN filiais fi ON fi.id = p.filial_id WHERE l.fechamento_id = ? ORDER BY p.nome`, id);
     const ajustes = this.db.all<any>(
       `SELECT a.*, p.nome profissional FROM comissao_ajustes a JOIN profissionais p ON p.id = a.profissional_id WHERE a.fechamento_id = ? ORDER BY a.id`, id);
     const sinal = (a: any) => (a.tipo === 'bonus' ? a.valor : -a.valor);
@@ -176,7 +191,8 @@ export class ComissoesController {
   listar() {
     return this.db.all<any>('SELECT * FROM comissao_fechamentos ORDER BY de DESC, id DESC').map((f) => {
       const pag = this.db.get<any>('SELECT COUNT(*) n, SUM(pago_em IS NOT NULL) pagos FROM movimentacoes WHERE comissao_id = ?', f.id)!;
-      return { ...f, total: this.totais(f.id).total, contas: pag.n, pagas: pag.pagos || 0 };
+      const t = this.totais(f.id);
+      return { ...f, total: t.total, profissionais: t.linhas.length, contas: pag.n, pagas: pag.pagos || 0 };
     });
   }
 
@@ -185,8 +201,10 @@ export class ComissoesController {
     const f = this.db.get<any>('SELECT * FROM comissao_fechamentos WHERE id = ?', Number(id));
     if (!f) throw new NotFoundException('Fechamento não encontrado.');
     const pagamentos = this.db.all('SELECT id, descricao, valor_final, vencimento, pago_em FROM movimentacoes WHERE comissao_id = ? ORDER BY vencimento, descricao', f.id);
-    const p = this.param();
-    return { ...f, ...this.totais(f.id), pagamentos, vales_de: p.vales_de,
+    const p = this.param(), t = this.totais(f.id);
+    const semConta = [...new Map(t.linhas.map((l) => [l.filial_id, l.filial]))].flatMap(([fid, nome]) => TIPOS.filter((k) => !p.contas[String(fid)]?.[k]
+      && t.linhas.some((l) => l.filial_id === fid && l.liquido[k] > 0)).map((k) => `${nome} (${NOME_TIPO[k][0].toUpperCase()}${NOME_TIPO[k].slice(1)})`));
+    return { ...f, ...t, sem_conta: semConta, pagamentos, vales_de: p.vales_de,
       pagamento: Object.fromEntries(TIPOS.map((t) => [t, diaDePagamento(f.ate, p.pagamento[t])])),
       profissionais: this.db.all('SELECT id, nome FROM profissionais WHERE ativo = 1 ORDER BY nome') };
   }
@@ -263,7 +281,14 @@ export class ComissoesController {
     const fechamentos = this.db.all<any>('SELECT id, de, ate, status FROM comissao_fechamentos ORDER BY de DESC, id DESC');
     if (!fechamentos.length) return { fechamentos, atual: null, linhas: [] };
     const atual = fechamentos.find((x) => x.id === Number(fid)) || fechamentos[0];
-    const linhas = this.totais(atual.id).linhas.sort((a, b) => b.total - a.total);
+    // Só o que foi produzido: vales, descontos e bônus ficam fora do ranking
+    const fichas = this.db.get<any>('SELECT SUM(fichas) n FROM comissao_linhas WHERE fechamento_id = ?', atual.id)?.n || 0;
+    const receita = this.db.get<any>('SELECT pote_receita v FROM comissao_fechamentos WHERE id = ?', atual.id)!.v;
+    const linhas = this.totais(atual.id).linhas.map((l) => ({
+      profissional_id: l.profissional_id, profissional: l.profissional, filial_id: l.filial_id, filial: l.filial,
+      assinatura: l.pote, comanda: l.servicos, produtos: l.produtos, total: r2(l.pote + l.servicos + l.produtos),
+      servicos_bruto: l.servicos_base, produtos_bruto: l.produtos_base, assinatura_bruta: fichas ? r2((receita * l.fichas) / fichas) : 0,
+    }));
     return { fechamentos, atual, linhas };
   }
 }

@@ -38,8 +38,8 @@ export function seed(db: DatabaseSync) {
   run("INSERT INTO configuracoes (chave, valor) VALUES ('meta_ocupacao', '65')");
 
   const profs = [
-    ['Felipe Andrade', '#5C6BC0', 'pendente'], ['Gilson Moura', '#26A69A', 'pendente'], ['Gustavo Reis', '#8D6E63', 'valido'],
-    ['Jadson Pereira', '#EF5350', 'pendente'], ['Levi Soares', '#7E57C2', 'valido'], ['Vinícius Nogueira', '#29B6F6', 'vencendo'],
+    ['André Exemplo', '#5C6BC0', 'pendente'], ['Bruno Exemplo', '#26A69A', 'pendente'], ['Caio Exemplo', '#8D6E63', 'valido'],
+    ['Diego Exemplo', '#EF5350', 'pendente'], ['Enzo Exemplo', '#7E57C2', 'valido'], ['Fábio Exemplo', '#29B6F6', 'vencendo'],
   ];
   profs.forEach(([nome, cor, st], i) => {
     const vence = st === 'valido' ? ymd(addDays(hoje, 200)) : st === 'vencendo' ? ymd(addDays(hoje, 35)) : null;
@@ -276,7 +276,7 @@ export function seedMovimentacoes(db: DatabaseSync) {
       cat['receber:Outras receitas'], cat['receber:Outras receitas/Aluguel de cadeira'], nubank, venc, pago);
   }
   run(`INSERT INTO movimentacoes (filial_id, tipo, descricao, valor, valor_final, categoria_id, subcategoria_id, conta_id, vencimento)
-       VALUES (1, 'receber', 'Vale – Gilson Moura', 150, 150, ?, ?, ?, ?)`, cat['receber:Comissões'], cat['receber:Comissões/Vale'], stone, ymd(addDays(hoje, -3)));
+       VALUES (1, 'receber', 'Vale – Bruno Exemplo', 150, 150, ?, ?, ?, ?)`, cat['receber:Comissões'], cat['receber:Comissões/Vale'], stone, ymd(addDays(hoje, -3)));
 
   run("INSERT INTO configuracoes (chave, valor) VALUES ('seed_movimentacoes', '1')");
   db.exec('COMMIT');

@@ -6,17 +6,20 @@ import {
 } from '@mui/material';
 import EventNote from '@mui/icons-material/EventNote';
 import History from '@mui/icons-material/History';
-import Leaderboard from '@mui/icons-material/Leaderboard';
+import WarningAmber from '@mui/icons-material/WarningAmber';
+import Check from '@mui/icons-material/Check';
+import ArrowBack from '@mui/icons-material/ArrowBack';
 import DeleteOutline from '@mui/icons-material/DeleteOutline';
 import AddCircleOutline from '@mui/icons-material/AddCircleOutline';
 import { api, alertaErro, brl, confirmar, dataBR, toast } from '../api';
 import { lerDinheiro } from '../financeiro';
 import { ymd } from '../datas';
+import { MARCA } from '../theme';
+import Ranking from './RankingComissoes';
 
 const AZUL = 'var(--nv-primaria)';
 const TIPOS = [['servicos', 'Serviços comanda'], ['pote', 'Pote'], ['produtos', 'Produtos']] as const;
 const AJUSTE: Record<string, string> = { vale: 'Vale', desconto: 'Desconto', bonus: 'Bônus' };
-const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
 const d = (s: string) => { const [a, m, x] = s.split('-').map(Number); return new Date(a, m - 1, x); };
 const diasEntre = (de: string, ate: string) => Math.round((d(ate).getTime() - d(de).getTime()) / 86400000) + 1;
@@ -58,8 +61,8 @@ export default function Comissoes() {
   return (
     <Box>
       <Typography fontSize={30} fontWeight={700} fontFamily="Fraunces, Georgia, serif">Comissões</Typography>
-      <Typography color="text.secondary" fontSize={14}>Gere o fechamento do período, confira, envie ao Financeiro e acompanhe o pagamento.</Typography>
-      <Tabs value={aba} onChange={(_, v) => setSp(v === 'fechamento' ? {} : { aba: v })} sx={{ my: 2, minHeight: 40, '& .MuiTab-root': { textTransform: 'none', minHeight: 40, fontSize: 13 } }}>
+      <Typography color="text.secondary" fontSize={14}>Gere o fechamento do período, confira, envie ao app e acompanhe o pagamento.</Typography>
+      <Tabs value={aba} onChange={(_, v) => setSp(v === 'fechamento' ? {} : { aba: v })} sx={{ my: 2, minHeight: 40, position: 'sticky', top: 78, zIndex: 9, bgcolor: 'background.default', borderBottom: '1px solid #E8E2DA', '& .MuiTab-root': { textTransform: 'none', minHeight: 40, fontSize: 13 } }}>
         <Tab value="fechamento" label="Fechamento" />
         <Tab value="ranking" label="Ranking" />
         <Tab value="parametrizacao" label="Parametrização" />
@@ -73,12 +76,14 @@ export default function Comissoes() {
 
 // ───────────────────────────── Fechamento ─────────────────────────────
 function Fechamento() {
+  const [sp, setSp] = useSearchParams();
+  const sel = Number(sp.get('fechamento')) || null;
+  const setSel = (id: number | null) => setSp(id ? { fechamento: String(id) } : {});
   const [modo, setModo] = useState<'mes' | 'pers'>('mes');
   const [meses, setMeses] = useState<any[]>([]);
   const [mes, setMes] = useState('');
   const [per, setPer] = useState({ de: '', ate: '' });
   const [lista, setLista] = useState<any[]>([]);
-  const [sel, setSel] = useState<number | null>(null);
   const [gerando, setGerando] = useState(false);
 
   const carregar = useCallback(() => {
@@ -110,10 +115,15 @@ function Fechamento() {
     ['Mês inteiro', ymd(new Date(a, m, 1)), ymd(new Date(a, m + 1, 0))],
   ];
 
+  const rascunho = lista.find((f) => f.status === 'rascunho');
+  const doPeriodo = periodo && lista.find((f) => f.status === 'rascunho' && f.de === periodo.de && f.ate === periodo.ate);
+  if (sel) return <Detalhe key={sel} id={sel} fechar={() => setSel(null)} mudou={carregar}
+    trocar={(p) => { setModo('pers'); setPer(p); setSel(null); }} />;
+
   return (
     <>
       <Cartao icone={<EventNote fontSize="small" />} titulo="Gerar comissões"
-        sub="Escolha o período e gere o cálculo. O sistema soma avulso, comanda clube, produtos e o pote do período. Nada vai para o Financeiro antes de você conferir e enviar.">
+        sub="Escolha o período e gere o cálculo. O sistema soma avulso, comanda clube, produtos e o pote do período. Nada vai para o app nem para o Financeiro antes de você conferir e enviar.">
         <Tabs value={modo} onChange={(_, v) => setModo(v)} sx={{ minHeight: 36, mb: 2, '& .MuiTab-root': { textTransform: 'none', minHeight: 36, fontSize: 13 } }}>
           <Tab value="mes" label="Mês fechado" /><Tab value="pers" label="Personalizado" />
         </Tabs>
@@ -149,22 +159,23 @@ function Fechamento() {
             <Box component="span" color="text.secondary" fontSize={11.5} ml={1}>O Pote usa a receita das assinaturas e as fichas deste período.</Box>
           </Typography>
         )}
-        <Stack direction="row" justifyContent="flex-end"><BotaoAzul onClick={gerar} disabled={!periodo || gerando}>Gerar comissões</BotaoAzul></Stack>
+        <Stack direction="row" justifyContent="flex-end" flexWrap="wrap" useFlexGap spacing={1.5} mt={1.5}>
+          {doPeriodo && <Button variant="outlined" onClick={() => setSel(doPeriodo.id)} sx={{ textTransform: 'none', borderRadius: 2 }}>Abrir rascunho existente</Button>}
+          <BotaoAzul onClick={gerar} disabled={!periodo || gerando}>Gerar comissões</BotaoAzul></Stack>
       </Cartao>
 
-      {sel && <Detalhe key={sel} id={sel} fechar={() => setSel(null)} mudou={carregar} />}
-
-      <Cartao icone={<History fontSize="small" />} titulo="Fechamentos anteriores" sub={lista.length ? undefined : 'Nenhum fechamento ainda. Gere o primeiro acima.'}>
+      <Cartao icone={<History fontSize="small" />} titulo="Fechamentos anteriores" sub={lista.length ? 'Abra um fechamento para consultar em modo leitura.' : 'Nenhum fechamento ainda. Gere o primeiro acima.'}>
+        {rascunho && <Typography fontSize={13} mb={1.5}>Você tem um fechamento em andamento. <Link component="button" fontWeight={700} fontSize={13} sx={{ verticalAlign: 'baseline' }} onClick={() => setSel(rascunho.id)}>Abrir</Link></Typography>}
         {lista.length > 0 && (
           <Table size="small">
-            <TableHead><TableRow>{['Período', 'Situação', 'Total', 'Gerado em', ''].map((h) => <TableCell key={h} sx={{ fontWeight: 600, fontSize: 12.5 }}>{h}</TableCell>)}</TableRow></TableHead>
+            <TableHead><TableRow>{['PERÍODO', 'SITUAÇÃO', 'PROFISSIONAIS', 'A PAGAR', ''].map((h) => <TableCell key={h} sx={{ fontWeight: 700, fontSize: 11 }}>{h}</TableCell>)}</TableRow></TableHead>
             <TableBody>
               {lista.map((f) => (
-                <TableRow key={f.id} hover selected={sel === f.id}>
+                <TableRow key={f.id} hover>
                   <TableCell>{dataBR(f.de)} a {dataBR(f.ate)}</TableCell>
                   <TableCell><Situacao f={f} /></TableCell>
-                  <TableCell>{brl(f.total)}</TableCell>
-                  <TableCell>{dataBR(f.criado_em.slice(0, 10))} {f.criado_em.slice(11, 16)}{f.criado_por ? ` · ${f.criado_por}` : ''}</TableCell>
+                  <TableCell>{f.profissionais}</TableCell>
+                  <TableCell sx={{ fontWeight: 600 }}>{brl(f.total)}</TableCell>
                   <TableCell align="right"><Button size="small" onClick={() => setSel(f.id)}>Abrir</Button></TableCell>
                 </TableRow>
               ))}
@@ -182,10 +193,10 @@ function Situacao({ f }: { f: any }) {
   return <Chip size="small" label={`Enviado · ${f.pagas}/${f.contas} pagas`} sx={{ bgcolor: '#F9F7F4', color: AZUL }} />;
 }
 
-function Detalhe({ id, fechar, mudou }: { id: number; fechar: () => void; mudou: () => void }) {
+function Detalhe({ id, fechar, mudou, trocar }: { id: number; fechar: () => void; mudou: () => void; trocar: (p: { de: string; ate: string }) => void }) {
   const [f, setF] = useState<any>(null);
   const [aj, setAj] = useState<any | null>(null);
-  const carregar = useCallback(() => { api.get(`/comissoes/fechamentos/${id}`).then((r) => setF(r.data)).catch(alertaErro); }, [id]);
+  const carregar = useCallback(() => { api.get(`/comissoes/fechamentos/${id}`).then((r) => setF(r.data)).catch((e) => { alertaErro(e); if (e?.response?.status === 404) fechar(); }); }, [id]);
   useEffect(() => { carregar(); }, [carregar]);
   if (!f) return null;
   const rascunho = f.status === 'rascunho';
@@ -200,44 +211,92 @@ function Detalhe({ id, fechar, mudou }: { id: number; fechar: () => void; mudou:
     if (!(await confirmar('Descartar este fechamento?', 'O cálculo e os ajustes serão apagados.'))) return;
     try { await api.delete(`/comissoes/fechamentos/${id}`); toast('Fechamento descartado'); fechar(); mudou(); } catch (e) { alertaErro(e); }
   };
+  const recalcular = async () => {
+    try { await api.post('/comissoes/fechamentos', { de: f.de, ate: f.ate }); toast('Valores recalculados'); carregar(); mudou(); } catch (e) { alertaErro(e); }
+  };
   const enviar = async () => {
     const venc = [...new Set(Object.values(f.pagamento as Record<string, string>))].map(dataBR).join(', ');
     if (!(await confirmar('Conferiu? Enviar comissões', `Será criada uma conta a pagar por profissional e tipo no Financeiro (vencimento ${venc}). Depois de enviado, o fechamento não pode ser alterado.`))) return;
     try { await api.post(`/comissoes/fechamentos/${id}/enviar`); toast('Comissões enviadas ao Financeiro'); carregar(); mudou(); } catch (e) { alertaErro(e); }
   };
 
+  const doTipo = (t: string, prof?: number) => f.ajustes.filter((a: any) => a.tipo === t && (!prof || a.profissional_id === prof)).reduce((x: number, a: any) => x + a.valor, 0);
+  const pagas = f.pagamentos.filter((p: any) => p.pago_em).length;
+  const etapa = rascunho ? 1 : f.pagamentos.length && pagas === f.pagamentos.length ? 3 : 2;
+  const profs = `${f.linhas.length} ${f.linhas.length === 1 ? 'profissional' : 'profissionais'}`;
+  const claro = { color: '#fff', borderColor: 'rgba(255,255,255,.35)', textTransform: 'none', borderRadius: 2 };
+  const cartoes: [string, number, string][] = [
+    ['AVULSO', soma('servicos') - soma('clube'), 'cliente de comanda normal'], ['COMANDA CLUBE', soma('clube'), 'cliente do clube, fora da mensalidade'],
+    ['POTE ASSINATURA', soma('pote'), `serviços do plano: ${f.pote_pct}% de ${brl(f.pote_receita)}`], ['PRODUTOS', soma('produtos'), 'venda no caixa'],
+    ['TOTAL DO FECHAMENTO', f.total, `${brl(doTipo('vale'))} em vales, ${brl(doTipo('desconto'))} em descontos e ${brl(doTipo('bonus'))} em bônus`]];
+
   return (
-    <Cartao icone={<EventNote fontSize="small" />} titulo={`Fechamento ${dataBR(f.de)} a ${dataBR(f.ate)}`}
-      sub={rascunho ? 'Confira os valores, lance vales e descontos e envie.' : `Enviado em ${dataBR(f.enviado_em.slice(0, 10))} ${f.enviado_em.slice(11, 16)}.`}
-      acao={<Stack direction="row" spacing={1} alignItems="center"><Situacao f={{ ...f, contas: f.pagamentos.length, pagas: f.pagamentos.filter((p: any) => p.pago_em).length }} /><Button size="small" onClick={fechar}>Fechar</Button></Stack>}>
-      <Grid container spacing={1.5} mb={2}>
-        {[['Serviços comanda', soma('servicos')], [`Pote (${f.pote_pct}% de ${brl(f.pote_receita)})`, soma('pote')], ['Produtos', soma('produtos')], ['Total a pagar', f.total]].map(([t, v]) => (
-          <Grid key={t as string} size={{ xs: 6, md: 3 }}>
-            <Box sx={{ border: '1px solid #F0EDEA', borderRadius: 2, p: 1.5 }}>
-              <Typography fontSize={12} color="text.secondary">{t}</Typography>
-              <Typography fontWeight={700} fontSize={18}>{brl(v as number)}</Typography>
-            </Box>
+    <>
+      <Button startIcon={<ArrowBack />} onClick={fechar} color="inherit" sx={{ textTransform: 'none', mb: 1.5 }}>Voltar aos fechamentos</Button>
+      <Grid container spacing={1.5} mb={2.5}>
+        {[['Gerar', 'Comissões calculadas para o período.'], ['Conferir e enviar', 'Confira o pote, os ajustes e envie.'], ['Pagamento', 'Depois do envio, dê baixa em quem receber.']].map(([t, x], n) => (
+          <Grid key={t} size={{ xs: 12, md: 4 }}>
+            <Card sx={{ p: 2, borderRadius: 3, height: 1 }} aria-current={n === etapa ? 'step' : undefined}>
+              <Stack direction="row" spacing={1.5}>
+                <Box sx={{ width: 26, height: 26, flexShrink: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 700,
+                  ...(n === etapa ? { bgcolor: AZUL, color: '#fff' } : { bgcolor: '#F0EDEA', color: n < etapa ? AZUL : 'text.secondary' }) }}>{n < etapa ? <Check sx={{ fontSize: 16 }} /> : n + 1}</Box>
+                <Box><Typography fontWeight={700} fontSize={14}>{t}</Typography><Typography fontSize={12} color="text.secondary">{x}</Typography></Box>
+              </Stack>
+            </Card>
           </Grid>
         ))}
       </Grid>
-      {!f.linhas.length && <Typography color="text.secondary" fontSize={13} mb={2}>Nenhuma comissão neste período: não houve comandas recebidas nem atendimentos de assinantes.</Typography>}
+      <Card sx={{ bgcolor: MARCA.cafe, color: '#fff', p: 3, borderRadius: 3, mb: 2.5 }}>
+        <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Typography fontSize={11} fontWeight={700} letterSpacing={1} color="rgb(var(--nv-destaque-rgb))">FECHAMENTO DE {dataBR(f.de)} A {dataBR(f.ate)}</Typography>
+          <Situacao f={{ ...f, contas: f.pagamentos.length, pagas }} />
+        </Stack>
+        <Typography fontSize={18} my={1.5}><b>{brl(f.total)} para {profs}.</b> {rascunho ? 'Confira e envie: as contas a pagar vão para o Financeiro.' : `Enviado em ${dataBR(f.enviado_em.slice(0, 10))} ${f.enviado_em.slice(11, 16)}.`}</Typography>
+        <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: 'repeat(5, 1fr)' } }}>
+          {cartoes.map(([t, v, x]) => (
+            <Box key={t} sx={{ bgcolor: 'rgba(255,255,255,.08)', border: '1px solid rgba(255,255,255,.12)', borderRadius: 2, p: 2 }}>
+              <Typography fontSize={11} fontWeight={700} letterSpacing={0.8} sx={{ opacity: 0.75 }}>{t}</Typography>
+              <Typography fontSize={22} fontWeight={700}>{brl(v)}</Typography>
+              <Typography fontSize={12} sx={{ opacity: 0.8 }}>{x}</Typography>
+            </Box>
+          ))}
+        </Box>
+        {rascunho && <>
+          <Typography fontSize={12.5} mt={1.5} sx={{ opacity: 0.8 }}>Próxima ação: conferir os avisos, lançar ajustes se preciso e enviar.</Typography>
+          <Stack direction="row" justifyContent="flex-end" flexWrap="wrap" useFlexGap spacing={1.5} mt={2}>
+            <Button onClick={descartar} sx={{ ...claro, mr: { md: 'auto' } }}>Descartar</Button>
+            <Button variant="outlined" onClick={recalcular} sx={claro}>Recalcular valores</Button>
+            <Button variant="outlined" onClick={() => trocar({ de: f.de, ate: f.ate })} sx={claro}>Trocar período</Button>
+            <Button variant="contained" onClick={enviar} disabled={!f.linhas.some((l: any) => l.total > 0)}
+              sx={{ textTransform: 'none', borderRadius: 2, bgcolor: '#fff', color: MARCA.cafe, '&:hover': { bgcolor: '#F0EDEA' }, '&.Mui-disabled': { bgcolor: 'rgba(255,255,255,.25)' } }}>Enviar e gerar movimentações</Button>
+          </Stack>
+        </>}
+      </Card>
+      {rascunho && f.sem_conta.length > 0 && (
+        <Card sx={{ border: '1px solid #B9783A', px: 2, py: 1.5, borderRadius: 2, mb: 2.5 }}>
+          <Stack direction="row" spacing={1.5} alignItems="center"><WarningAmber sx={{ color: '#B9783A' }} />
+            <Typography fontSize={13}><b>{f.sem_conta.join(', ')}</b> sem conta pagadora: a conta a pagar sai sem conta definida. Você pode escolher depois na Parametrização.</Typography></Stack>
+        </Card>
+      )}
+    <Cartao icone={<EventNote fontSize="small" />} titulo="Profissionais" sub="Valores do sistema não são editados: só dá para somar ou descontar com motivo.">
+      {!f.linhas.some((l: any) => l.servicos || l.produtos || l.pote) && <Typography color="text.secondary" fontSize={13} mb={2}>Nenhuma comissão neste período: não houve comandas recebidas nem atendimentos de assinantes.</Typography>}
       {f.linhas.length > 0 && !f.linhas.some((l: any) => l.fichas) && f.pote_receita > 0 && (
         <Typography color="#B7791F" fontSize={12.5} mb={1.5}>Sem fichas (atendimentos de assinantes finalizados) no período: o pote não foi distribuído.</Typography>
       )}
       <Box sx={{ overflowX: 'auto' }}>
         <Table size="small" sx={{ '& td, & th': { fontSize: 13 } }}>
           <TableHead>
-            <TableRow>{['Profissional', 'Serviços comanda', 'Produtos', 'Fichas', 'Pote', 'Ajustes', 'Total', ...(rascunho ? [''] : [])].map((h) => <TableCell key={h} sx={{ fontWeight: 600 }}>{h}</TableCell>)}</TableRow>
+            <TableRow>{['PROFISSIONAL', 'AVULSO', 'COMANDA CLUBE', 'POTE ASSINATURA', 'PRODUTOS', 'VALES', 'DESCONTOS', 'BÔNUS', 'TOTAL', ...(rascunho ? [''] : [])].map((h) => <TableCell key={h} sx={{ fontWeight: 700, fontSize: '11px !important' }}>{h}</TableCell>)}</TableRow>
           </TableHead>
           <TableBody>
             {f.linhas.map((l: any) => (
               <TableRow key={l.profissional_id}>
-                <TableCell>{l.profissional}</TableCell>
-                <TableCell>{brl(l.servicos)}<Typography fontSize={11} color="text.secondary">de {brl(l.servicos_base)}</Typography></TableCell>
-                <TableCell>{brl(l.produtos)}<Typography fontSize={11} color="text.secondary">de {brl(l.produtos_base)}</Typography></TableCell>
-                <TableCell>{l.fichas}</TableCell>
-                <TableCell>{brl(l.pote)}</TableCell>
-                <TableCell sx={{ color: l.ajustes < 0 ? '#8F2C2C' : l.ajustes > 0 ? '#2E7D5B' : undefined }}>{l.ajustes ? brl(l.ajustes) : '—'}</TableCell>
+                <TableCell sx={{ fontWeight: 600 }}>{l.profissional}<Typography fontSize={11} color="text.secondary">{l.filial}</Typography></TableCell>
+                <TableCell>{brl(l.servicos - l.clube)}</TableCell>
+                <TableCell>{brl(l.clube)}</TableCell>
+                <TableCell>{brl(l.pote)}<Typography fontSize={11} color="text.secondary">{l.fichas} fichas</Typography></TableCell>
+                <TableCell>{brl(l.produtos)}</TableCell>
+                {['vale', 'desconto', 'bonus'].map((t) => { const v = doTipo(t, l.profissional_id); return <TableCell key={t}>{v && t !== 'bonus' ? '− ' : ''}{brl(v)}</TableCell>; })}
                 <TableCell sx={{ fontWeight: 700 }}>{brl(l.total)}</TableCell>
                 {rascunho && (
                   <TableCell align="right">
@@ -284,13 +343,6 @@ function Detalhe({ id, fechar, mudou }: { id: number; fechar: () => void; mudou:
           <Link component={RouterLink} to="/financeiro/contas-pagar" fontSize={13} display="inline-block" mt={1}>Ver em Contas a pagar</Link>
         </Box>
       )}
-      {rascunho && (
-        <Stack direction="row" justifyContent="flex-end" spacing={1.5} mt={2.5}>
-          <Button onClick={descartar} sx={{ textTransform: 'none' }} color="inherit">Descartar</Button>
-          <BotaoAzul onClick={enviar} disabled={!f.linhas.length}>Conferi, enviar</BotaoAzul>
-        </Stack>
-      )}
-
       <Dialog open={!!aj} onClose={() => setAj(null)} maxWidth="xs" fullWidth>
         <DialogTitle>Ajuste · {aj?.nome}</DialogTitle>
         <DialogContent>
@@ -311,45 +363,7 @@ function Detalhe({ id, fechar, mudou }: { id: number; fechar: () => void; mudou:
         </DialogActions>
       </Dialog>
     </Cartao>
-  );
-}
-
-// ───────────────────────────── Ranking ─────────────────────────────
-function Ranking() {
-  const [r, setR] = useState<any>(null);
-  const carregar = (fid?: number) => api.get('/comissoes/ranking', { params: { fechamento: fid } }).then((x) => setR(x.data)).catch(alertaErro);
-  useEffect(() => { carregar(); }, []);
-  if (!r) return null;
-  const medalha = ['#F5B300', '#A48D76', '#CD7F32'];
-  return (
-    <Cartao icone={<Leaderboard fontSize="small" />} titulo="Ranking de comissões"
-      sub={r.fechamentos.length ? 'Quem mais gerou comissão no fechamento escolhido.' : 'O ranking aparece depois que o primeiro fechamento for gerado.'}
-      acao={r.fechamentos.length > 0 && (
-        <TextField select size="small" value={r.atual.id} onChange={(e) => carregar(Number(e.target.value))} sx={{ minWidth: 240 }}>
-          {r.fechamentos.map((f: any) => <MenuItem key={f.id} value={f.id}>{dataBR(f.de)} a {dataBR(f.ate)}{f.status === 'rascunho' ? ' (rascunho)' : ''}</MenuItem>)}
-        </TextField>
-      )}>
-      {r.linhas.length > 0 && (
-        <Table size="small" sx={{ '& td, & th': { fontSize: 13 } }}>
-          <TableHead><TableRow>{['#', 'Profissional', 'Serviços comanda', 'Produtos', 'Pote', 'Total'].map((h) => <TableCell key={h} sx={{ fontWeight: 600 }}>{h}</TableCell>)}</TableRow></TableHead>
-          <TableBody>
-            {r.linhas.map((l: any, i: number) => (
-              <TableRow key={l.profissional_id}>
-                <TableCell>
-                  <Box sx={{ width: 26, height: 26, borderRadius: '50%', display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 12,
-                    bgcolor: medalha[i] || '#F7F5F2', color: medalha[i] ? '#fff' : 'text.secondary' }}>{i + 1}</Box>
-                </TableCell>
-                <TableCell>{l.profissional}</TableCell>
-                <TableCell>{brl(l.liquido.servicos)}</TableCell>
-                <TableCell>{brl(l.liquido.produtos)}</TableCell>
-                <TableCell>{brl(l.liquido.pote)}</TableCell>
-                <TableCell sx={{ fontWeight: 700 }}>{brl(l.total)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-    </Cartao>
+    </>
   );
 }
 
@@ -376,14 +390,14 @@ function Parametrizacao() {
         <Grid size={{ xs: 12, md: 6 }}>
           <Cartao icone={<EventNote fontSize="small" />} titulo="Período padrão do fechamento"
             sub="É o período que já vem sugerido em Gerar comissões. Na hora de gerar dá para trocar por outro mês ou por datas personalizadas.">
-            <Grid container spacing={1.5}>
-              <Grid size={4}><Rotulo>COSTUMA FECHAR POR</Rotulo>
+            <Grid container spacing={1.5} alignItems="flex-end" sx={{ '& .MuiInputBase-input': { fontSize: 13 } }}>
+              <Grid size={{ xs: 12, sm: 3 }}><Rotulo>COSTUMA FECHAR POR</Rotulo>
                 <TextField select fullWidth size="small" value="mes"><MenuItem value="mes">Mês</MenuItem></TextField></Grid>
-              <Grid size={4}><Rotulo>O MÊS COMEÇA NO DIA</Rotulo>
+              <Grid size={{ xs: 12, sm: 4 }}><Rotulo>O MÊS COMEÇA NO DIA</Rotulo>
                 <TextField select fullWidth size="small" value={p.dia_inicio} onChange={(e) => setP({ ...p, dia_inicio: Number(e.target.value) })}>
                   {dias(28).map((n) => <MenuItem key={n} value={n}>{n === 1 ? 'Dia 1 (mês cheio)' : `Dia ${n}`}</MenuItem>)}
                 </TextField></Grid>
-              <Grid size={4}><Rotulo>PRÓXIMA SUGESTÃO</Rotulo>
+              <Grid size={{ xs: 12, sm: 5 }}><Rotulo>PRÓXIMA SUGESTÃO</Rotulo>
                 <TextField fullWidth size="small" disabled value={sug ? `${dataBR(sug.de)} a ${dataBR(sug.ate)}` : '—'} /></Grid>
               <Grid size={8}><Rotulo>POTE: % DA RECEITA DAS ASSINATURAS</Rotulo>
                 <TextField fullWidth size="small" type="number" value={p.pote_pct} onChange={(e) => setP({ ...p, pote_pct: Number(e.target.value) })}
@@ -393,7 +407,7 @@ function Parametrizacao() {
         </Grid>
         <Grid size={{ xs: 12, md: 6 }}>
           <Cartao icone={<EventNote fontSize="small" />} titulo="Quando paga"
-            sub="Dia do pagamento de cada tipo, de 1 a 30. Vale o primeiro dia com esse número depois do fim do período. Dia não útil vai para o próximo útil.">
+            sub="Dia do pagamento de cada tipo, de 1 a 30. Vale o primeiro dia assim depois do fim do período. Dia não útil vai para o próximo útil.">
             <Grid container spacing={1.5}>
               {TIPOS.map(([k, t]) => (
                 <Grid key={k} size={4}><Rotulo>{t.toUpperCase()}</Rotulo>
@@ -459,5 +473,3 @@ function Parametrizacao() {
     </Box>
   );
 }
-
-export { MESES };

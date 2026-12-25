@@ -72,7 +72,7 @@ test('fechar comanda', async (t) => {
   const comissao = async () => {
     sql("UPDATE comandas SET fechada_em = '2020-03-10T10:00' WHERE id = ?", c.id);
     const f = (await req('POST', '/comissoes/fechamentos', { de: '2020-03-01', ate: '2020-03-31' })).body.id;
-    return sql('SELECT profissional_id p, servicos_base v FROM comissao_linhas WHERE fechamento_id = ?', f).sort((a, b) => a.v - b.v).map((x) => [x.p, x.v]);
+    return sql('SELECT profissional_id p, servicos_base v FROM comissao_linhas WHERE servicos_base > 0 AND fechamento_id = ?', f).sort((a, b) => a.v - b.v).map((x) => [x.p, x.v]);
   };
   assert.deepEqual(await comissao(), [[p1.id, 20], [p2.id, 50]]); // o desconto pesa só em quem fez o serviço
 

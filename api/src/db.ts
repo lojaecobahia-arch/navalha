@@ -151,6 +151,7 @@ function migrar(db: DatabaseSync) {
   // Estoque, recompra e comissões
   add('produtos', 'custo', 'REAL');
   add('movimentacoes', 'comissao_id', 'INTEGER');
+  add('comissao_linhas', 'clube', 'REAL NOT NULL DEFAULT 0'); // parte de `servicos` que veio de assinantes
   add('produtos', 'recompra_dias', 'INTEGER');
   add('servicos', 'recompra_dias', 'INTEGER');
   add('profissionais', 'comissao_servico_pct', 'REAL NOT NULL DEFAULT 50');
