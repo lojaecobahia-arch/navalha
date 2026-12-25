@@ -22,9 +22,11 @@ import DoneAll from '@mui/icons-material/DoneAll';
 import DeleteOutline from '@mui/icons-material/DeleteOutline';
 import WhatsApp from '@mui/icons-material/WhatsApp';
 import Undo from '@mui/icons-material/Undo';
+import EventAvailable from '@mui/icons-material/EventAvailable';
 import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import { api, alertaErro, confirmar, iniciais, socket, toast, whatsapp } from '../api';
+import EditarAgendamento from '../components/EditarAgendamento';
 import { setFilial, useAppDispatch, useAppSelector } from '../store';
 
 const INI = 8 * 60;
@@ -119,6 +121,7 @@ export default function Agenda() {
   const [modo, setModo] = useState<'detalhado' | 'resumo'>('detalhado');
   const [novo, setNovo] = useState<{ prof?: number; hora?: string } | null>(null);
   const [menu, setMenu] = useState<{ el: HTMLElement; a: Ag } | null>(null);
+  const [editar, setEditar] = useState<Ag>(null);
   const grade = useRef<HTMLDivElement>(null);
   const inputData = useRef<HTMLInputElement>(null);
 
@@ -143,14 +146,22 @@ export default function Agenda() {
     });
   }, [d, filtro]);
 
-  const mudar = async (a: Ag, status: string) => {
+  const mudar = async (a: Ag, campos: { status?: string; confirmado?: boolean }) => {
     setMenu(null);
-    try { await api.patch(`/agendamentos/${a.id}`, { status }); carregar(); } catch (e) { alertaErro(e); }
+    try { await api.patch(`/agendamentos/${a.id}`, campos); setEditar(null); carregar(); } catch (e) { alertaErro(e); }
+  };
+  const abrirComanda = async (a: Ag) => {
+    setMenu(null);
+    try {
+      const { data: r } = await api.post(`/agendamentos/${a.id}/comanda`);
+      if (r.fora.length) toast(`Fora do cadastro, lance à mão: ${r.fora.join(', ')}`, 'info');
+      nav(`/caixa/comandas?id=${r.id}`);
+    } catch (e) { alertaErro(e); }
   };
   const excluir = async (a: Ag) => {
     setMenu(null);
     if (!(await confirmar('Excluir agendamento?', `${a.cliente} · ${a.inicio.slice(11)}`))) return;
-    try { await api.delete(`/agendamentos/${a.id}`); toast('Agendamento excluído'); carregar(); } catch (e) { alertaErro(e); }
+    try { await api.delete(`/agendamentos/${a.id}`); toast('Agendamento excluído'); setEditar(null); carregar(); } catch (e) { alertaErro(e); }
   };
   const telaCheia = () => grade.current?.requestFullscreen?.();
 
@@ -239,7 +250,7 @@ export default function Agenda() {
                 return (
                   <TableRow key={a.id} hover>
                     <TableCell>{a.inicio.slice(11)} – {a.fim.slice(11)}</TableCell>
-                    <TableCell>{a.cliente}</TableCell>
+                    <TableCell><Button size="small" sx={{ textAlign: 'left' }} onClick={() => setEditar(a)}>{a.cliente}</Button></TableCell>
                     <TableCell>{d.profissionais.find((p: any) => p.id === a.profissional_id)?.nome}</TableCell>
                     <TableCell>{a.servicos}</TableCell>
                     <TableCell><Chip size="small" label={a.status === 'agendado' ? e.rotulo : a.status[0].toUpperCase() + a.status.slice(1)} sx={{ bgcolor: e.bg, color: e.borda, fontWeight: 600 }} /></TableCell>
@@ -290,10 +301,10 @@ export default function Agenda() {
                     const top = ((toMin(a.inicio) - INI) / PASSO) * ALT;
                     const h = ((toMin(a.fim) - toMin(a.inicio)) / PASSO) * ALT;
                     return (
-                      <Box key={a.id} onClick={(ev) => setMenu({ el: ev.currentTarget, a })}
+                      <Box key={a.id} role="button" tabIndex={0} onClick={() => setEditar(a)} onKeyDown={(ev) => { if (ev.key === 'Enter') setEditar(a); }}
                         sx={{ position: 'absolute', left: 4, right: 4, top: top + 2, height: h - 4, bgcolor: e.bg, borderLeft: `4px solid ${e.borda}`, borderRadius: 1.5, px: 1.2, py: 0.6, cursor: 'pointer', overflow: 'hidden', '&:hover': { boxShadow: '0 2px 8px rgba(0,0,0,.12)' } }}>
                         <Typography fontWeight={600} fontSize={14} noWrap>{a.status === 'chegou' && '✓ '}{a.status === 'faltou' && '✗ '}{a.cliente}</Typography>
-                        <Typography fontSize={12.5} color="text.secondary" noWrap>{a.servicos}</Typography>
+                        <Typography fontSize={12.5} color="text.secondary" noWrap>{a.confirmado ? 'Confirmado · ' : ''}{a.sem_preferencia ? 'Sem preferência · ' : ''}{a.servicos}</Typography>
                         {h > 60 && <Typography fontSize={12.5} color="text.secondary">{a.inicio.slice(11)} - {a.fim.slice(11)}</Typography>}
                       </Box>
                     );
@@ -316,16 +327,19 @@ export default function Agenda() {
       <Menu anchorEl={menu?.el} open={!!menu} onClose={() => setMenu(null)}>
         {menu && [
           <MenuItem key="h" disabled sx={{ opacity: '1 !important' }}><Box><Typography fontWeight={600}>{menu.a.cliente}</Typography><Typography fontSize={13} color="text.secondary">{menu.a.inicio.slice(11)} - {menu.a.fim.slice(11)} · {menu.a.plano || 'Sem plano'}</Typography></Box></MenuItem>,
-          menu.a.status !== 'chegou' && <MenuItem key="c" onClick={() => mudar(menu.a, 'chegou')}><ListItemIcon><CheckCircle color="success" /></ListItemIcon>Cliente chegou</MenuItem>,
-          menu.a.status !== 'finalizado' && <MenuItem key="f" onClick={() => mudar(menu.a, 'finalizado')}><ListItemIcon><DoneAll /></ListItemIcon>Finalizar atendimento</MenuItem>,
-          menu.a.status !== 'faltou' && <MenuItem key="x" onClick={() => mudar(menu.a, 'faltou')}><ListItemIcon><Cancel color="error" /></ListItemIcon>Marcar falta</MenuItem>,
-          menu.a.status !== 'agendado' && <MenuItem key="u" onClick={() => mudar(menu.a, 'agendado')}><ListItemIcon><Undo /></ListItemIcon>Voltar para agendado</MenuItem>,
+          menu.a.status !== 'chegou' && <MenuItem key="c" onClick={() => mudar(menu.a, { status: 'chegou' })}><ListItemIcon><CheckCircle color="success" /></ListItemIcon>Cliente chegou</MenuItem>,
+          menu.a.status !== 'finalizado' && <MenuItem key="f" onClick={() => mudar(menu.a, { status: 'finalizado' })}><ListItemIcon><DoneAll /></ListItemIcon>Finalizar atendimento</MenuItem>,
+          menu.a.status !== 'faltou' && <MenuItem key="x" onClick={() => mudar(menu.a, { status: 'faltou' })}><ListItemIcon><Cancel color="error" /></ListItemIcon>Marcar falta</MenuItem>,
+          menu.a.status !== 'agendado' && <MenuItem key="u" onClick={() => mudar(menu.a, { status: 'agendado' })}><ListItemIcon><Undo /></ListItemIcon>Voltar para agendado</MenuItem>,
+          <MenuItem key="ok" onClick={() => mudar(menu.a, { confirmado: !menu.a.confirmado })}><ListItemIcon><EventAvailable color="success" /></ListItemIcon>{menu.a.confirmado ? 'Desfazer confirmação' : 'Marcar como confirmado'}</MenuItem>,
+          <MenuItem key="cm" onClick={() => abrirComanda(menu.a)}><ListItemIcon><ReceiptLong /></ListItemIcon>{menu.a.comanda_id ? 'Ver comanda' : 'Abrir comanda'}</MenuItem>,
           menu.a.telefone && <MenuItem key="wc" onClick={() => confirmarWhats(menu.a)}><ListItemIcon><WhatsApp color="success" /></ListItemIcon>Enviar confirmação</MenuItem>,
           menu.a.telefone && <MenuItem key="w" component="a" href={whatsapp(menu.a.telefone)} target="_blank" onClick={() => setMenu(null)}><ListItemIcon><WhatsApp color="success" /></ListItemIcon>Chamar no WhatsApp</MenuItem>,
           <MenuItem key="d" onClick={() => excluir(menu.a)}><ListItemIcon><DeleteOutline color="error" /></ListItemIcon>Excluir</MenuItem>,
         ]}
       </Menu>
 
+      {editar && <EditarAgendamento key={editar.id} a={editar} filiais={filiais} fechar={() => setEditar(null)} salvo={carregar} opcoes={(el) => setMenu({ el, a: editar })} />}
       <NovoAgendamento aberto={!!novo} fechar={() => setNovo(null)} data={data} inicial={novo || {}} salvo={carregar} />
     </Box>
   );

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Post, Put } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Post, Put, Query } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { Db } from './db';
 import { addDays, agoraLocal, isYmd, ymd } from './util';
@@ -150,7 +150,7 @@ export class ClientesRecomprasController {
   constructor(private db: Db) {}
 
   @Get()
-  listar() {
+  listar(@Query('cliente') cliente?: string) {
     const linhas = this.db.all<any>(
       `SELECT i.id, c.id cliente_id, c.nome, c.telefone, i.descricao item, i.tipo, substr(COALESCE(co.fechada_em, co.data), 1, 10) data_compra,
               COALESCE(s.recompra_dias, p.recompra_dias) dias
@@ -159,7 +159,7 @@ export class ClientesRecomprasController {
        LEFT JOIN produtos p ON i.tipo = 'produto' AND p.id = i.ref_id
        WHERE co.status = 'fechada' AND COALESCE(s.recompra_dias, p.recompra_dias) > 0
          AND i.id = (SELECT MAX(i2.id) FROM comanda_itens i2 JOIN comandas co2 ON co2.id = i2.comanda_id
-                     WHERE co2.cliente_id = co.cliente_id AND co2.status = 'fechada' AND i2.tipo = i.tipo AND i2.ref_id = i.ref_id)`);
+                     WHERE co2.cliente_id = co.cliente_id AND co2.status = 'fechada' AND i2.tipo = i.tipo AND i2.ref_id = i.ref_id)${cliente ? ' AND co.cliente_id = ?' : ''}`, ...(cliente ? [Number(cliente)] : []));
     return linhas
       .map((l) => {
         const [a, m, d] = l.data_compra.split('-').map(Number);

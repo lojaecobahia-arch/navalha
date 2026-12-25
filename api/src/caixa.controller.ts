@@ -148,6 +148,7 @@ export class ComandasController {
   @Delete(':id')
   cancelar(@Param('id') id: string) {
     const c = this.aberta(id);
+    this.db.run('UPDATE agendamentos SET comanda_id = NULL WHERE comanda_id = ?', c.id); // o SQLite pode reusar o número
     this.db.run('DELETE FROM comandas WHERE id = ?', c.id);
     this.ev.emit('agenda:alterada', { data: hoje() });
     this.ev.emit('bar:alterado', { filial: c.filial_id });

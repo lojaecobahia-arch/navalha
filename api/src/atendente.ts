@@ -430,7 +430,7 @@ export class Atendente {
     if (e.remarcar_id) {
       id = e.remarcar_id;
       const antes = this.db.get<any>('SELECT inicio FROM agendamentos WHERE id = ?', id);
-      this.db.run('UPDATE agendamentos SET profissional_id = ?, filial_id = ?, servicos = ?, inicio = ?, fim = ? WHERE id = ?', prof.id, prof.filial_id, s.nome, inicio, fim, id);
+      this.db.run('UPDATE agendamentos SET profissional_id = ?, filial_id = ?, servicos = ?, inicio = ?, fim = ?, confirmado = 0 WHERE id = ?', prof.id, prof.filial_id, s.nome, inicio, fim, id);
       auditar(this.db, { entidade: 'agendamento', id, nome: cli.nome, data: inicio }, 'Navalha IA (WhatsApp)', 'Alteração', [{ campo: 'Início', antigo: antes?.inicio, novo: inicio }]);
       if (antes) this.avisarAgenda(antes.inicio.slice(0, 10));
     } else {

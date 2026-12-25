@@ -158,6 +158,8 @@ function migrar(db: DatabaseSync) {
   add('agendamentos', 'origem', "TEXT NOT NULL DEFAULT 'recepcao'");
   add('agendamentos', 'sem_preferencia', 'INTEGER NOT NULL DEFAULT 0');
   add('agendamentos', 'criado_em', 'TEXT');
+  add('agendamentos', 'confirmado', 'INTEGER NOT NULL DEFAULT 0');
+  add('agendamentos', 'comanda_id', 'INTEGER');
   if (!cols('servicos').includes('fichas')) { add('servicos', 'fichas', 'INTEGER'); db.exec('UPDATE servicos SET fichas = duracao_min'); }
   add('assinaturas', 'motivo_cancelamento', 'TEXT');
   add('transacoes', 'assinatura_id', 'INTEGER');
