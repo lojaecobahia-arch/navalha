@@ -17,7 +17,7 @@ const validarMes = (m?: string) => (m && /^\d{4}-\d{2}$/.test(m) ? m : mesAtual(
 function exigir(db: Db, req: any, chave: string) {
   const u = db.get<any>('SELECT criador FROM usuarios WHERE id = ?', req.user?.id);
   if (u?.criador) return;
-  const l = liberados(db, 1);
+  const l = liberados(db, db.empresaId);
   const ok = chave.startsWith('addon:') ? l.addons.find((a) => `addon:${a.chave}` === chave)?.ativo : l.modulos.find((m) => m.chave === chave)?.ativo;
   if (!ok) throw new ForbiddenException('Este recurso não faz parte do seu plano. Veja em Minha Empresa › Meu Plano.');
 }
@@ -488,7 +488,7 @@ export class ModulosController {
     const m = config<any>(this.db, 'meta_conexao', { numero: '', phone_id: '', waba_id: '', token: '', status: 'desconectado' });
     if (!m.verify_token) { m.verify_token = randomBytes(12).toString('hex'); gravar(this.db, 'meta_conexao', m); }
     return { ...m, token: m.token ? `••••${String(m.token).slice(-4)}` : '', tem_token: !!m.token,
-      app_secret: m.app_secret ? `••••${String(m.app_secret).slice(-4)}` : '', tem_app_secret: !!m.app_secret, webhook_caminho: '/api/whatsapp/webhook' };
+      app_secret: m.app_secret ? `••••${String(m.app_secret).slice(-4)}` : '', tem_app_secret: !!m.app_secret, webhook_caminho: `/api/whatsapp/webhook${this.db.empresaId === 1 ? '' : `/${this.db.empresaId}`}` };
   }
 
   @Put('meta')

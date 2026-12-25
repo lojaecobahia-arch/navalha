@@ -1,6 +1,7 @@
 import { useFormik } from 'formik';
+import { Link as RouterLink } from 'react-router-dom';
 import * as Yup from 'yup';
-import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Link, Stack, TextField, Typography } from '@mui/material';
 import { FAIXA_POSTE, MARCA } from '../theme';
 import ContentCut from '@mui/icons-material/ContentCut';
 import { useState } from 'react';
@@ -59,6 +60,7 @@ export default function Login() {
             <TextField label="Senha" name="senha" type="password" autoComplete="current-password" value={f.values.senha} onChange={f.handleChange}
               onBlur={f.handleBlur} error={f.touched.senha && !!f.errors.senha} helperText={f.touched.senha && f.errors.senha} />
             <Button type="submit" variant="contained" size="large" disabled={f.isSubmitting} sx={{ py: 1.4 }}>Entrar</Button>
+            <Typography textAlign="center">Ainda não usa o Navalha? <Link component={RouterLink} to="/planos">Teste grátis por 48 horas</Link></Typography>
           </Stack>
         </Box>
       </Box>

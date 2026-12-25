@@ -342,20 +342,21 @@ export class AcademiaController {
   // ───────────── Ao vivo ─────────────
 
   @Get('eventos')
-  eventos() {
+  eventos(@Req() req: any) {
     const agora = agoraLocal().replace(' ', 'T').slice(0, 16);
-    const todos = this.db.all<any>('SELECT * FROM academia_eventos ORDER BY inicio').map((e) => ({ ...e, inscrito: !!e.inscrito }));
+    const todos = this.db.all<any>('SELECT e.*, EXISTS (SELECT 1 FROM academia_inscricoes i WHERE i.evento_id = e.id AND i.usuario_id = ?) inscrito FROM academia_eventos e ORDER BY inicio', req.user.id).map((e) => ({ ...e, inscrito: !!e.inscrito }));
     const proximos = todos.filter((e) => e.inicio.replace(' ', 'T') >= agora);
     return { destaque: proximos[0] || null, proximos: proximos.filter((e) => e.inscrito), anteriores: todos.filter((e) => e.inicio.replace(' ', 'T') < agora).reverse(),
       agenda: proximos };
   }
 
   @Post('eventos/:id/inscrever')
-  inscrever(@Param('id') id: string) {
-    const e = this.db.get<any>('SELECT * FROM academia_eventos WHERE id = ?', Number(id));
+  inscrever(@Param('id') id: string, @Req() req: any) {
+    const e = this.db.get<any>('SELECT id FROM academia_eventos WHERE id = ?', Number(id));
     if (!e) throw new NotFoundException();
-    this.db.run('UPDATE academia_eventos SET inscrito = ? WHERE id = ?', e.inscrito ? 0 : 1, e.id);
-    return { inscrito: !e.inscrito };
+    const r = this.db.run('DELETE FROM academia_inscricoes WHERE usuario_id = ? AND evento_id = ?', req.user.id, e.id);
+    if (!r.changes) this.db.run('INSERT INTO academia_inscricoes (usuario_id, evento_id) VALUES (?, ?)', req.user.id, e.id);
+    return { inscrito: !r.changes };
   }
 
   // ───────────── Equipe e curadoria ─────────────

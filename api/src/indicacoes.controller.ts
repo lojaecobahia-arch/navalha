@@ -2,37 +2,10 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoun
 import { randomBytes } from 'node:crypto';
 import { Public } from './auth';
 import { Db } from './db';
-import { PLANOS } from './plataforma-dados';
+import { PLANOS, REGRAS_INDICACAO } from './plataforma-dados';
 import { addDays, agoraLocal, ymd } from './util';
 
-/** Regras do programa Indique e ganhe do Navalha. */
-export const REGRAS_INDICACAO = {
-  pct_mensal: 80,     // % da primeira mensalidade, quando o indicado assina no mensal
-  pct_anual: 15,      // % do valor do plano anual, quando o indicado assina no anual
-  carencia_dias: 60,  // dias depois do primeiro pagamento do indicado para o crédito liberar
-};
-
 const STATUS = ['interessado', 'assinou', 'liberado', 'cancelou'] as const;
-
-export function prepararIndicacoes(db: Db) {
-  db.conn.exec(`CREATE TABLE IF NOT EXISTS indicacoes (id INTEGER PRIMARY KEY, empresa_id INTEGER NOT NULL, oferta TEXT NOT NULL,
-    barbearia TEXT NOT NULL, responsavel TEXT, telefone TEXT, cidade TEXT, status TEXT NOT NULL DEFAULT 'interessado',
-    credito REAL NOT NULL DEFAULT 0, pago_em TEXT, libera_em TEXT, criado_em TEXT NOT NULL);
-  CREATE TABLE IF NOT EXISTS indicacao_extrato (id INTEGER PRIMARY KEY, empresa_id INTEGER NOT NULL, tipo TEXT NOT NULL,
-    descricao TEXT NOT NULL, valor REAL NOT NULL, data TEXT NOT NULL, indicacao_id INTEGER, fatura_id INTEGER);
-  CREATE TABLE IF NOT EXISTS indicacao_codigos (empresa_id INTEGER PRIMARY KEY, codigo TEXT NOT NULL UNIQUE);`);
-  if (!db.get("SELECT 1 FROM configuracoes WHERE chave = 'seed_indicacoes'")) {
-    const hoje = new Date();
-    const d = (n: number) => ymd(addDays(hoje, n));
-    const ins = (o: string, b: string, r: string, c: string, st: string, cred: number, pago: string | null, criado: string) =>
-      db.run(`INSERT INTO indicacoes (empresa_id, oferta, barbearia, responsavel, cidade, status, credito, pago_em, libera_em, criado_em)
-        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, o, b, r, c, st, cred, pago, pago ? ymd(addDays(new Date(pago + 'T12:00:00'), REGRAS_INDICACAO.carencia_dias)) : null, criado + ' 10:00:00');
-    ins('start-mensal', 'Barbearia Fio de Ouro', 'Renato P.', 'Feira de Santana', 'assinou', 240, d(-75), d(-80));
-    ins('essential-mensal', 'Studio Bigode Fino', 'Caio M.', 'Lauro de Freitas', 'assinou', 400, d(-20), d(-24));
-    ins('start-anual', 'Barbearia do Largo', 'Téo S.', 'Camaçari', 'interessado', 450, null, d(-3));
-    db.run("INSERT INTO configuracoes (chave, valor) VALUES ('seed_indicacoes', '1')");
-  }
-}
 
 /** Ofertas que a barbearia pode indicar: cada plano, no mensal e no anual. */
 export function ofertas() {
@@ -45,9 +18,7 @@ export function ofertas() {
 
 @Controller('indicacoes')
 export class IndicacoesController {
-  private pronto = false;
   constructor(private db: Db) {}
-  private ok() { if (!this.pronto) { prepararIndicacoes(this.db); this.pronto = true; } }
 
   private codigo(empresaId: number) {
     let c = this.db.get<any>('SELECT codigo FROM indicacao_codigos WHERE empresa_id = ?', empresaId)?.codigo;
@@ -86,16 +57,16 @@ export class IndicacoesController {
 
   @Get()
   painel() {
-    this.ok();
-    this.processar(1);
-    const ind = this.db.all<any>('SELECT * FROM indicacoes WHERE empresa_id = 1 ORDER BY criado_em DESC');
-    const nome = this.db.get<any>('SELECT nome FROM plataforma_empresas WHERE id = 1')?.nome || 'nossa barbearia';
+    const id = this.db.empresaId;
+    this.processar(id);
+    const ind = this.db.all<any>('SELECT * FROM indicacoes WHERE empresa_id = ? ORDER BY criado_em DESC', id);
+    const nome = this.db.get<any>('SELECT nome FROM plataforma_empresas WHERE id = ?', id)?.nome || 'nossa barbearia';
     return {
-      codigo: this.codigo(1), barbearia: nome, saldo: this.saldo(1), regras: REGRAS_INDICACAO, ofertas: ofertas(),
+      codigo: this.codigo(id), barbearia: nome, saldo: this.saldo(id), regras: REGRAS_INDICACAO, ofertas: ofertas(),
       a_liberar: ind.filter((i) => i.status === 'assinou').reduce((s, i) => s + i.credito, 0),
       total_ganho: ind.filter((i) => i.status === 'liberado').reduce((s, i) => s + i.credito, 0),
       indicados: ind,
-      extrato: this.db.all('SELECT * FROM indicacao_extrato WHERE empresa_id = 1 ORDER BY data DESC, id DESC'),
+      extrato: this.db.all('SELECT * FROM indicacao_extrato WHERE empresa_id = ? ORDER BY data DESC, id DESC', id),
     };
   }
 
@@ -103,7 +74,6 @@ export class IndicacoesController {
   @Public()
   @Get('convite/:codigo')
   convite(@Param('codigo') codigo: string) {
-    this.ok();
     const r = this.db.get<any>('SELECT empresa_id FROM indicacao_codigos WHERE codigo = ?', String(codigo).toUpperCase());
     if (!r) throw new NotFoundException('Convite não encontrado.');
     const e = this.db.get<any>('SELECT nome FROM plataforma_empresas WHERE id = ?', r.empresa_id);
@@ -114,7 +84,6 @@ export class IndicacoesController {
   @Public()
   @Post('convite/:codigo')
   aceitar(@Param('codigo') codigo: string, @Body() b: any) {
-    this.ok();
     const r = this.db.get<any>('SELECT empresa_id FROM indicacao_codigos WHERE codigo = ?', String(codigo).toUpperCase());
     if (!r) throw new NotFoundException('Convite não encontrado.');
     const of = ofertas().find((o) => o.chave === b?.oferta);
@@ -131,7 +100,6 @@ export class IndicacoesController {
   /** Criador: todas as indicações da plataforma. */
   @Get('plataforma')
   todas(@Req() req: any) {
-    this.ok();
     this.soCriador(req);
     return this.db.all(`SELECT i.*, e.nome indicou FROM indicacoes i LEFT JOIN plataforma_empresas e ON e.id = i.empresa_id ORDER BY i.criado_em DESC`);
   }
@@ -139,7 +107,6 @@ export class IndicacoesController {
   /** Criador: registra que o indicado assinou (com a data do primeiro pagamento) ou que desistiu. */
   @Post('plataforma/:id/status')
   mudar(@Req() req: any, @Param('id') id: string, @Body() b: any) {
-    this.ok();
     this.soCriador(req);
     const i = this.db.get<any>('SELECT * FROM indicacoes WHERE id = ?', Number(id));
     if (!i) throw new NotFoundException('Indicação não encontrada.');

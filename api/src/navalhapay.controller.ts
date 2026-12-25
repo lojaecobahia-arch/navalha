@@ -178,7 +178,7 @@ export class PreAprovadosController {
     return {
       telefone: pa.telefone,
       // Texto da Marketing › Configurações de WhatsApp (link de plano pré-aprovado)
-      mensagem: trocarTags(this.msgPreAprovado(), { cliente: pa.cliente, plano: `${pa.plano} (${valor}/mês)`, empresa: 'Navalha Barbearia' }),
+      mensagem: trocarTags(this.msgPreAprovado(), { cliente: pa.cliente, plano: `${pa.plano} (${valor}/mês)`, empresa: this.db.get<any>("SELECT valor FROM configuracoes WHERE chave = 'empresa_nome'")?.valor || 'Navalha Barbearia' }),
     };
   }
 

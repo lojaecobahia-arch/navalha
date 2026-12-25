@@ -1,9 +1,12 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { DatabaseSync } from 'node:sqlite';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import * as fs from 'fs';
 import * as path from 'path';
-import { prepararPlataforma } from './plataforma-dados';
-import { seed, seedAssinaturas, seedCaixas, seedInteligencia, ligarMensalidades, seedAcademia, seedMarketing, seedFinanceiro, seedGestao, seedMovimentacoes } from './seed-data';
+import { estruturaPlataforma, prepararPlataforma } from './plataforma-dados';
+import { cadastrosFinanceiros, seed, seedAssinaturas, seedCaixas, seedInteligencia, ligarMensalidades, seedAcademia, seedMarketing, seedFinanceiro, seedGestao, seedMovimentacoes } from './seed-data';
+
+import { agoraLocal } from './util';
 
 export const DB_FILE = process.env.DB_FILE || path.join(__dirname, '..', 'data', 'barbearia.db');
 
@@ -167,15 +170,99 @@ function migrar(db: DatabaseSync) {
   }
 }
 
+/** Tabelas que valem para todas as barbearias. Todas as outras são de cada barbearia, no arquivo dela. */
+const CENTRAIS = ['usuarios', 'plataforma_empresas', 'plataforma_modulos', 'plataforma_faturas', 'plataforma_solicitacoes',
+  'indicacoes', 'indicacao_extrato', 'indicacao_codigos', 'academia_trilhas', 'academia_aulas', 'academia_eventos', 'academia_avaliacoes'];
+
+/**
+ * Cada barbearia que se cadastra tem o próprio arquivo em data/barbearias/<id>.db, com o banco central anexado:
+ * as tabelas CENTRAIS não existem no arquivo dela, então as consultas a elas caem no central sem mudar o SQL.
+ * A empresa 1 (esta instalação) usa o próprio banco central.
+ */
 @Injectable()
 export class Db implements OnModuleInit {
-  conn: DatabaseSync;
+  private central: DatabaseSync;
+  // shortcut: as conexões ficam abertas; com mais de ~500 barbearias, fechar as menos usadas.
+  private abertas = new Map<number, DatabaseSync>();
+  private atual = new AsyncLocalStorage<number>();
+
+  /** Barbearia da requisição em andamento. */
+  get empresaId() { return this.atual.getStore() ?? 1; }
+  get conn(): DatabaseSync { return this.conexao(this.empresaId); }
+
+  /** Roda fn com os dados da barbearia informada. */
+  na<T>(empresaId: number, fn: () => T): T {
+    this.conexao(empresaId);
+    return this.atual.run(empresaId, fn);
+  }
+
+  private arquivo(id: number) { return path.join(path.dirname(DB_FILE), 'barbearias', `${id}.db`); }
+
+  private conexao(id: number) {
+    if (id === 1) return this.central;
+    const c = this.abertas.get(id);
+    if (c) return c;
+    // Sem o arquivo, falha: nunca responder com os dados de outra barbearia.
+    if (!Number.isInteger(id) || !fs.existsSync(this.arquivo(id))) throw new NotFoundException('Barbearia não encontrada.');
+    return this.abrir(id);
+  }
+
+  private abrir(id: number) {
+    const db = new DatabaseSync(this.arquivo(id));
+    try {
+      db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+      db.exec(SCHEMA);
+      migrar(db);
+      estruturaPlataforma(db);
+      for (const t of [...CENTRAIS].reverse()) db.exec(`DROP TABLE IF EXISTS main.${t}`);
+      db.prepare('ATTACH DATABASE ? AS central').run(DB_FILE);
+      const tabelas = (s: string) => (db.prepare(`SELECT name FROM ${s}.sqlite_master WHERE type = 'table'`).all() as any[]).map((r) => r.name as string);
+      const dela = new Set(tabelas('main'));
+      const vazam = tabelas('central').filter((t) => !dela.has(t) && !CENTRAIS.includes(t) && !t.startsWith('sqlite_'));
+      if (vazam.length) throw new Error(`Tabelas só no banco central, ponha em SCHEMA ou em CENTRAIS: ${vazam.join(', ')}`);
+    } catch (e) { db.close(); throw e; }
+    this.abertas.set(id, db);
+    return db;
+  }
+
+  /** Banco novo, sem clientes nem vendas: só a unidade, os grupos de acesso e os cadastros financeiros básicos. */
+  criarBarbearia(id: number, d: { nome: string; telefone: string; email: string }) {
+    fs.mkdirSync(path.dirname(this.arquivo(id)), { recursive: true });
+    // Sobra de um backup central restaurado: guarda de lado, nunca apaga nem reaproveita dados de outra barbearia.
+    const sobra = `${this.arquivo(id)}.antigo-${Date.now()}`;
+    for (const s of ['', '-wal', '-shm']) if (fs.existsSync(this.arquivo(id) + s)) fs.renameSync(this.arquivo(id) + s, sobra + s);
+    try {
+      this.abrir(id);
+      this.na(id, () => this.tx(() => {
+        const cfg = (k: string, v: string) => this.run('INSERT INTO configuracoes (chave, valor) VALUES (?, ?)', k, v);
+        const slug = d.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
+        this.run('INSERT INTO filiais (id, nome) VALUES (1, ?)', d.nome);
+        cfg('empresa_nome', d.nome);
+        cfg('empresa_dados', JSON.stringify({ empresa: { razao: '', fantasia: d.nome, cnpj: '', telefone: d.telefone, email: d.email },
+          app: { slug: `${slug || 'barbearia'}-${id}`, nome_clube: 'Clube de assinatura' } }));
+        cfg('meta_ocupacao', '65');
+        cfg('academia_equipe', '1');
+        cadastrosFinanceiros(this.conn);
+        this.run("INSERT INTO contas_bancarias (nome, banco) VALUES ('Conta principal', '000 - Outros')");
+        const agora = agoraLocal();
+        for (const [n, p] of [['Admin', ['*']], ['Recepção', ['agenda', 'caixa', 'assinaturas', 'gestao', 'bar']]] as const)
+          this.run('INSERT INTO grupos_acesso (nome, permissoes, criado_em, atualizado_em) VALUES (?, ?, ?, ?)', n, JSON.stringify(p), agora, agora);
+      }));
+    } catch (e) { this.apagarBarbearia(id); throw e; }
+  }
+
+  apagarBarbearia(id: number) {
+    if (id === 1) throw new Error('O banco central não pode ser apagado.');
+    this.abertas.get(id)?.close();
+    this.abertas.delete(id);
+    for (const s of ['', '-wal', '-shm']) fs.rmSync(this.arquivo(id) + s, { force: true });
+  }
 
   onModuleInit() {
     fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
     const novo = !fs.existsSync(DB_FILE);
-    this.conn = new DatabaseSync(DB_FILE);
-    this.conn.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+    this.central = new DatabaseSync(DB_FILE);
+    this.conn.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
     this.conn.exec(SCHEMA);
     migrar(this.conn);
     if (novo) seed(this.conn);

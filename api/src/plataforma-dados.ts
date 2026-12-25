@@ -1,3 +1,4 @@
+import { addDays, ymd } from './util';
 import { DatabaseSync } from 'node:sqlite';
 import * as bcrypt from 'bcryptjs';
 
@@ -53,6 +54,18 @@ export const FAIXAS = [
 const ORDEM = { start: 0, essential: 1, full: 2 } as const;
 export const planoInclui = (plano: string, m: Modulo) => (ORDEM[plano as keyof typeof ORDEM] ?? 0) >= ORDEM[m.plano];
 
+export const HORAS_TESTE = 48;
+/** Dias que o acesso continua depois do fim do plano pago, para dar tempo de renovar. */
+const TOLERANCIA_DIAS = 3;
+
+/** Se a barbearia pode usar o sistema agora, e por quê. */
+export function situacao(e: { status: string; teste_ate?: string | null; pago_ate?: string | null }) {
+  if (e.status === 'teste') return (e.teste_ate || '') > new Date().toISOString() ? { acesso: true, motivo: 'teste' } : { acesso: false, motivo: 'teste_vencido' };
+  if (e.status !== 'ativa') return { acesso: false, motivo: e.status };
+  if (e.pago_ate && e.pago_ate < ymd(addDays(new Date(), -TOLERANCIA_DIAS))) return { acesso: false, motivo: 'plano_vencido' };
+  return { acesso: true, motivo: 'ativa' };
+}
+
 export const PLATAFORMA_SCHEMA = `
 CREATE TABLE IF NOT EXISTS plataforma_empresas (id INTEGER PRIMARY KEY, nome TEXT NOT NULL, razao TEXT, cnpj TEXT, responsavel TEXT, email TEXT,
   telefone TEXT, cidade TEXT, plano TEXT NOT NULL DEFAULT 'start', ciclo TEXT NOT NULL DEFAULT 'mensal', status TEXT NOT NULL DEFAULT 'ativa',
@@ -69,9 +82,40 @@ CREATE TABLE IF NOT EXISTS campanha_envios (campanha_id INTEGER NOT NULL REFEREN
   enviado_em TEXT NOT NULL, usuario TEXT, PRIMARY KEY (campanha_id, cliente_id));
 CREATE TABLE IF NOT EXISTS ia_conversas (id INTEGER PRIMARY KEY, telefone TEXT, cliente_id INTEGER, mensagem TEXT NOT NULL, resposta TEXT NOT NULL,
   intencao TEXT, criado_em TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS totem_eventos (id INTEGER PRIMARY KEY, tipo TEXT NOT NULL, cliente_id INTEGER,
+  descricao TEXT NOT NULL, valor REAL, comanda_id INTEGER, agendamento_id INTEGER, forma TEXT, status TEXT NOT NULL DEFAULT 'ok', criado_em TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS academia_inscricoes (usuario_id INTEGER NOT NULL, evento_id INTEGER NOT NULL, PRIMARY KEY (usuario_id, evento_id));
 `;
 
-export function prepararPlataforma(db: DatabaseSync) {
+/** Regras do programa Indique e ganhe do Navalha. */
+export const REGRAS_INDICACAO = {
+  pct_mensal: 80,     // % da primeira mensalidade, quando o indicado assina no mensal
+  pct_anual: 15,      // % do valor do plano anual, quando o indicado assina no anual
+  carencia_dias: 60,  // dias depois do primeiro pagamento do indicado para o crédito liberar
+};
+
+function prepararIndicacoes(db: DatabaseSync) {
+  db.exec(`CREATE TABLE IF NOT EXISTS indicacoes (id INTEGER PRIMARY KEY, empresa_id INTEGER NOT NULL, oferta TEXT NOT NULL,
+    barbearia TEXT NOT NULL, responsavel TEXT, telefone TEXT, cidade TEXT, status TEXT NOT NULL DEFAULT 'interessado',
+    credito REAL NOT NULL DEFAULT 0, pago_em TEXT, libera_em TEXT, criado_em TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS indicacao_extrato (id INTEGER PRIMARY KEY, empresa_id INTEGER NOT NULL, tipo TEXT NOT NULL,
+    descricao TEXT NOT NULL, valor REAL NOT NULL, data TEXT NOT NULL, indicacao_id INTEGER, fatura_id INTEGER);
+  CREATE TABLE IF NOT EXISTS indicacao_codigos (empresa_id INTEGER PRIMARY KEY, codigo TEXT NOT NULL UNIQUE);`);
+  if (!db.prepare("SELECT 1 FROM configuracoes WHERE chave = 'seed_indicacoes'").get()) {
+    const hoje = new Date();
+    const d = (n: number) => ymd(addDays(hoje, n));
+    const ins = (o: string, b: string, r: string, c: string, st: string, cred: number, pago: string | null, criado: string) =>
+      db.prepare(`INSERT INTO indicacoes (empresa_id, oferta, barbearia, responsavel, cidade, status, credito, pago_em, libera_em, criado_em)
+        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(o, b, r, c, st, cred, pago, pago ? ymd(addDays(new Date(pago + 'T12:00:00'), REGRAS_INDICACAO.carencia_dias)) : null, criado + ' 10:00:00');
+    ins('start-mensal', 'Barbearia Fio de Ouro', 'Renato P.', 'Feira de Santana', 'assinou', 240, d(-75), d(-80));
+    ins('essential-mensal', 'Studio Bigode Fino', 'Caio M.', 'Lauro de Freitas', 'assinou', 400, d(-20), d(-24));
+    ins('start-anual', 'Barbearia do Largo', 'Téo S.', 'Camaçari', 'interessado', 450, null, d(-3));
+    db.exec("INSERT INTO configuracoes (chave, valor) VALUES ('seed_indicacoes', '1')");
+  }
+}
+
+/** Tabelas e colunas novas: roda no banco central e no de cada barbearia. */
+export function estruturaPlataforma(db: DatabaseSync) {
   db.exec(PLATAFORMA_SCHEMA);
   const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as any[]).map((c) => c.name);
   if (!cols('usuarios').includes('criador')) {
@@ -79,10 +123,24 @@ export function prepararPlataforma(db: DatabaseSync) {
     db.exec("UPDATE usuarios SET criador = 1 WHERE email = 'admin@barbearia.test'");
   }
   if (!cols('usuarios').includes('grupo_id')) db.exec('ALTER TABLE usuarios ADD COLUMN grupo_id INTEGER');
+  if (!cols('usuarios').includes('empresa_id')) db.exec('ALTER TABLE usuarios ADD COLUMN empresa_id INTEGER NOT NULL DEFAULT 1');
+  // Cadastro pelo site: acesso = 1 tem login e banco próprios; teste_ate em UTC; pago_ate é o último dia do plano pago
+  if (!cols('plataforma_empresas').includes('acesso')) db.exec(`ALTER TABLE plataforma_empresas ADD COLUMN acesso INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE plataforma_empresas ADD COLUMN teste_ate TEXT; ALTER TABLE plataforma_empresas ADD COLUMN pago_ate TEXT;`);
+  // Compra por Pix: valor cobrado e quando a barbearia avisou que pagou
+  if (!cols('plataforma_solicitacoes').includes('valor')) db.exec(`ALTER TABLE plataforma_solicitacoes ADD COLUMN valor REAL;
+    ALTER TABLE plataforma_solicitacoes ADD COLUMN avisou_em TEXT;`);
   // Navalha IA: conversa em andamento por telefone, canal e id da mensagem do WhatsApp (para não responder duas vezes)
   db.exec('CREATE TABLE IF NOT EXISTS ia_sessoes (telefone TEXT PRIMARY KEY, estado TEXT NOT NULL, atualizado_em TEXT NOT NULL)');
   if (!cols('ia_conversas').includes('canal')) db.exec("ALTER TABLE ia_conversas ADD COLUMN canal TEXT NOT NULL DEFAULT 'simulador'");
   if (!cols('ia_conversas').includes('msg_id')) db.exec('ALTER TABLE ia_conversas ADD COLUMN msg_id TEXT');
+}
+
+export function prepararPlataforma(db: DatabaseSync) {
+  estruturaPlataforma(db);
+  prepararIndicacoes(db);
+  if (!db.prepare('SELECT 1 FROM academia_inscricoes').get())
+    db.exec('INSERT INTO academia_inscricoes (usuario_id, evento_id) SELECT 1, id FROM academia_eventos WHERE inscrito = 1; UPDATE academia_eventos SET inscrito = 0;');
   if (db.prepare("SELECT 1 FROM configuracoes WHERE chave = 'seed_plataforma'").get()) return;
 
   const agora = new Date().toISOString().slice(0, 19).replace('T', ' ');

@@ -6,7 +6,7 @@ import { auditar } from './auditoria';
 import { Db } from './db';
 import { EventsGateway } from './events.gateway';
 import { liberados } from './plataforma.controller';
-import { agoraLocal, hm, isHm, isYmd, toMin } from './util';
+import { agoraLocal, hm, isHm, isYmd, toMin, brCodePix } from './util';
 
 const PADRAO = {
   ligado: true,
@@ -19,51 +19,27 @@ const PADRAO = {
   chave: '',
 };
 
-/** Pix copia e cola (BR Code estático) com valor. */
-export function brCodePix(chave: string, valor: number, nome: string, cidade: string, txid: string) {
-  const sem = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 ]/g, '').toUpperCase();
-  const k = /^\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}$|^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/.test(chave.trim()) ? chave.replace(/\D/g, '') : chave.trim();
-  const f = (id: string, v: string) => id + String(v.length).padStart(2, '0') + v;
-  const conta = f('00', 'br.gov.bcb.pix') + f('01', k);
-  let p = f('00', '01') + f('26', conta) + f('52', '0000') + f('53', '986') + f('54', valor.toFixed(2)) + f('58', 'BR')
-    + f('59', sem(nome).slice(0, 25) || 'BARBEARIA') + f('60', sem(cidade.split('/')[0]).slice(0, 15) || 'BRASIL')
-    + f('62', f('05', txid.replace(/[^A-Za-z0-9]/g, '').slice(0, 25) || '***')) + '6304';
-  let crc = 0xffff;
-  for (const ch of Buffer.from(p, 'utf8')) {
-    crc ^= ch << 8;
-    for (let i = 0; i < 8; i++) crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
-  }
-  return p + crc.toString(16).toUpperCase().padStart(4, '0');
-}
-
 @Controller('totem')
 export class TotemController {
   private at: Atendente;
-  private pronto = false;
   constructor(private db: Db, private ev: EventsGateway) {
     this.at = new Atendente(db, (data) => ev.emit('agenda:alterada', { data }));
   }
 
-  private ok() {
-    if (this.pronto) return;
-    this.db.conn.exec(`CREATE TABLE IF NOT EXISTS totem_eventos (id INTEGER PRIMARY KEY, tipo TEXT NOT NULL, cliente_id INTEGER,
-      descricao TEXT NOT NULL, valor REAL, comanda_id INTEGER, agendamento_id INTEGER, forma TEXT, status TEXT NOT NULL DEFAULT 'ok', criado_em TEXT NOT NULL)`);
-    this.pronto = true;
-  }
-
   private config() {
-    this.ok();
     const v = this.db.get<any>("SELECT valor FROM configuracoes WHERE chave = 'totem_config'")?.valor;
     const c = { ...PADRAO, ...(v ? JSON.parse(v) : {}) };
-    if (!c.chave) { c.chave = randomBytes(12).toString('hex'); this.gravarConfig(c); }
+    if (!c.chave) { c.chave = this.gerarChave(); this.gravarConfig(c); }
     return c;
   }
+  /** Fora da empresa 1 a chave começa com o número da barbearia: é assim que o tablet, sem login, acha os dados dela. */
+  private gerarChave() { return (this.db.empresaId === 1 ? '' : `${this.db.empresaId}-`) + randomBytes(12).toString('hex'); }
   private gravarConfig(c: any) {
     this.db.run("INSERT INTO configuracoes (chave, valor) VALUES ('totem_config', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor", JSON.stringify(c));
   }
-  private addonAtivo() { return !!liberados(this.db, 1).addons.find((a) => a.chave === 'totem')?.ativo; }
+  private addonAtivo() { return !!liberados(this.db, this.db.empresaId).addons.find((a) => a.chave === 'totem')?.ativo; }
   private empresa() {
-    const e = this.db.get<any>('SELECT nome, cidade FROM plataforma_empresas WHERE id = 1');
+    const e = this.db.get<any>('SELECT nome, cidade FROM plataforma_empresas WHERE id = ?', this.db.empresaId);
     return { nome: e?.nome || 'Barbearia', cidade: e?.cidade || '' };
   }
   private evento(tipo: string, cliente_id: number | null, descricao: string, extra: any = {}) {
@@ -127,7 +103,7 @@ export class TotemController {
   @Post('config/nova-chave')
   novaChave() {
     const c = this.config();
-    c.chave = randomBytes(12).toString('hex');
+    c.chave = this.gerarChave();
     this.gravarConfig(c);
     return { chave: c.chave };
   }
@@ -135,7 +111,6 @@ export class TotemController {
   /** Depois que a recepção recebeu a comanda no Caixa, marca o pagamento do totem como conferido. */
   @Post('pagamentos/:id/conferido')
   conferido(@Param('id') id: string) {
-    this.ok();
     this.db.run("UPDATE totem_eventos SET status = 'conferido' WHERE id = ? AND tipo = 'pagamento'", Number(id));
     return { ok: true };
   }

@@ -6,6 +6,7 @@ import { localizar } from './menu';
 import Layout from './components/Layout';
 import Login from './pages/Login';
 import Convite from './pages/Convite';
+import { AcessoPausado, CriarConta, PlanosPublicos } from './pages/Entrada';
 import Indicacoes from './pages/Indicacoes';
 import Aparencia from './pages/Aparencia';
 import Totem from './pages/Totem';
@@ -81,14 +82,22 @@ export default function App() {
   const token = useAppSelector((s) => s.auth.token);
   const { pathname } = useLocation();
   if (pathname === '/totem') return <Totem />;
+  if (pathname === '/planos') return <PlanosPublicos />;
   if (pathname.startsWith('/convite/')) return <Routes><Route path="/convite/:codigo" element={<Convite />} /></Routes>;
   if (!token) {
     return (
       <Routes>
+        <Route path="/cadastro" element={<CriarConta />} />
         <Route path="*" element={<Login />} />
       </Routes>
     );
   }
+  return <Painel />;
+}
+
+function Painel() {
+  const plano = usePlano();
+  if (plano && plano.empresa.id !== 1 && !plano.empresa.situacao.acesso) return <AcessoPausado plano={plano} />;
   return (
     <Layout>
       <Box>
@@ -97,6 +106,7 @@ export default function App() {
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/dashboard-operacional" element={<Navigate to="/dashboard" replace />} />
           <Route path="/login" element={<Navigate to="/" replace />} />
+          <Route path="/cadastro" element={<Navigate to="/" replace />} />
           <Route path="/agenda" element={<Agenda />} />
           <Route path="/agenda/feriados" element={<Feriados />} />
           <Route path="/assinaturas/alterar" element={<AlterarAssinaturas />} />

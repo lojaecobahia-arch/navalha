@@ -36,6 +36,7 @@ const ui = createSlice({
       s.sidebarRecolhida = !s.sidebarRecolhida;
     },
   },
+  extraReducers: (b) => { b.addCase(auth.actions.entrar, (s) => { s.filial = 1; }); }, // a unidade escolhida era de outra barbearia
 });
 
 export const { entrar, sair } = auth.actions;

@@ -6,7 +6,8 @@ Nome provisório. Painel de gestão de barbearia com o mesmo stack do painel ana
 - **Painel (`web/`)**: React 19 + Vite 8 + TypeScript, Material UI 7 (Emotion), Redux Toolkit + redux-persist,
   React Router 7, Formik + Yup, Axios, Moment, Socket.IO client, SweetAlert2.
 - **API (`api/`)**: NestJS 11 + Socket.IO (tempo real), JWT, bcrypt.
-- **Banco**: SQLite nativo do Node (`node:sqlite`, sem instalar nada), em `api/data/barbearia.db`.
+- **Banco**: SQLite nativo do Node (`node:sqlite`, sem instalar nada), em `api/data/barbearia.db` (central). Cada barbearia que se cadastra pelo site tem o próprio arquivo em `api/data/barbearias/<id>.db`. **O backup precisa levar os dois.**
+- **Venda pelo site**: `/planos` (público), `/cadastro` (teste de 48h) e compra por Pix, liberada no Painel do criador.
   Para ir a Postgres depois, só a camada `api/src/db.ts` muda.
 
 ## Rodar nesta máquina (servidor interno)
@@ -21,7 +22,7 @@ O script compila o painel e a API e sobe tudo em **http://localhost:3333**.
 Outros computadores da rede acessam por `http://IP-DESTA-MAQUINA:3333`; para isso, libere a porta 3333 no Firewall do Windows.
 
 Login de teste (dados fictícios do seed): `admin@barbearia.test` / `admin123`.
-Para recomeçar com o banco de exemplo, apague `api/data/barbearia.db` e inicie de novo.
+Para recomeçar com o banco de exemplo, apague `api/data/barbearia.db` e a pasta `api/data/barbearias`, e inicie de novo.
 
 ## Subir num servidor (pelo GitHub)
 

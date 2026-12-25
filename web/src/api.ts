@@ -14,6 +14,7 @@ api.interceptors.response.use(
   (r) => r,
   (err) => {
     if (err.response?.status === 401 && !err.config?.url?.includes('/auth/login')) store.dispatch(sair());
+    if (err.response?.status === 402) window.dispatchEvent(new Event('navalha:pausado'));
     return Promise.reject(err);
   },
 );
@@ -23,13 +24,20 @@ export const erroMsg = (e: any) => {
   return Array.isArray(m) ? m.join('\n') : m || e?.message || 'Erro inesperado.';
 };
 
-export const alertaErro = (e: any) => Swal.fire({ icon: 'error', title: 'Ops', text: erroMsg(e), confirmButtonColor: 'var(--nv-primaria)' });
+// 402 = teste ou plano vencido: a tela de planos já explica.
+export const alertaErro = (e: any): Promise<any> => e?.response?.status === 402 ? Promise.resolve() : Swal.fire({ icon: 'error', title: 'Ops', text: erroMsg(e), confirmButtonColor: 'var(--nv-primaria)' });
 export const toast = (title: string, icon: 'success' | 'error' | 'info' = 'success') =>
   Swal.fire({ toast: true, position: 'top-end', timer: 2500, showConfirmButton: false, icon, title });
 export const confirmar = async (title: string, text?: string) =>
   (await Swal.fire({ icon: 'warning', title, text, showCancelButton: true, confirmButtonText: 'Sim', cancelButtonText: 'Cancelar', confirmButtonColor: 'var(--nv-primaria)' })).isConfirmed;
 
-export const socket = io({ autoConnect: true, transports: ['websocket'] });
+export const socket = io({ autoConnect: true, transports: ['websocket'], auth: (cb) => cb({ token: store.getState().auth.token }) });
+// Os avisos em tempo real são por barbearia: reconecta quando muda quem está logado.
+let tokenAtual: string | null = null;
+store.subscribe(() => {
+  const t = store.getState().auth.token;
+  if (t !== tokenAtual) { tokenAtual = t; socket.disconnect().connect(); }
+});
 
 export const brl = (v: number) => (v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export const dataBR = (ymd: string) => (ymd ? ymd.slice(0, 10).split('-').reverse().join('/') : '');

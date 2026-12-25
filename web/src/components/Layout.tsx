@@ -16,7 +16,7 @@ import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
 import { NOME_PLANO, alternarVerComoCliente, liberado, limparPlano, nomePlano, usePlano, verComoCliente } from '../plano';
 import { MENU, contem, localizar, type Aviso, type ItemMenu } from '../menu';
 import { alternarSidebar, sair, useAppDispatch, useAppSelector } from '../store';
-import { api, iniciais } from '../api';
+import { api, dataBR, iniciais } from '../api';
 import MeuAcesso from './MeuAcesso';
 import { CHAVE_APARENCIA, FAIXA_POSTE, MARCA, lerAparencia } from '../theme';
 
@@ -144,6 +144,22 @@ function Item({ item, curto, avisar }: { item: ItemMenu; curto: boolean; avisar:
   );
 }
 
+/** Quanto falta do teste grátis ou, perto do fim, do plano pago. */
+function AvisoPrazo({ empresa }: { empresa: any }) {
+  let texto = '';
+  if (empresa.status === 'teste') {
+    const h = Math.ceil((Date.parse(empresa.teste_ate) - Date.now()) / 3_600_000);
+    texto = h > 1 ? `Teste grátis: faltam ${h} horas.` : 'Teste grátis: falta menos de 1 hora.';
+  } else if (empresa.pago_ate && Date.parse(empresa.pago_ate) - Date.now() < 5 * 86_400_000) texto = `Seu plano vai até ${dataBR(empresa.pago_ate)}. Renove para não parar.`;
+  if (!texto) return null;
+  return (
+    <Stack direction="row" alignItems="center" justifyContent="center" flexWrap="wrap" gap={2} sx={{ px: 4, py: 1, bgcolor: MARCA.cafe, color: '#F7EEDF' }}>
+      <Typography fontWeight={700}>{texto}</Typography>
+      <Button size="small" variant="contained" component={RouterLink} to="/empresa/meu-plano#planos">{empresa.status === 'teste' ? 'Escolher plano' : 'Renovar'}</Button>
+    </Stack>
+  );
+}
+
 export default function Layout({ children }: { children: ReactNode }) {
   const curto = useAppSelector((s) => s.ui.sidebarRecolhida);
   const user = useAppSelector((s) => s.auth.user);
@@ -240,6 +256,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             <MenuItem onClick={() => { setAnchor(null); limparPlano(); dispatch(sair()); nav('/login'); }}>Sair</MenuItem>
           </Menu>
         </Stack>
+        {plano && !plano.criador && <AvisoPrazo empresa={plano.empresa} />}
         <Box sx={{ p: 4, minHeight: 'calc(100vh - 78px)', display: 'flex', flexDirection: 'column' }}>
           <Box flex={1}>{children}</Box>
           <Typography sx={{ mt: 6, pt: 2, borderTop: `1px dashed ${MARCA.borda}`, color: 'text.secondary', fontSize: 14 }}>© {new Date().getFullYear()} Navalha | Versão {__VERSAO__}</Typography>

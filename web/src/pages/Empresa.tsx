@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
-  Alert, Box, Button, Card, Checkbox, Chip, Divider, FormControlLabel, Grid, InputAdornment, LinearProgress, MenuItem, Radio, Stack, Switch, Tab, Table,
+  Alert, Box, Button, Card, Checkbox, Dialog, DialogContent, Chip, Divider, FormControlLabel, Grid, InputAdornment, LinearProgress, MenuItem, Radio, Stack, Switch, Tab, Table,
   TableBody, TableCell, TableHead, TableRow, Tabs, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
 import ApartmentOutlined from '@mui/icons-material/ApartmentOutlined';
@@ -13,6 +13,7 @@ import { api, alertaErro, brl, confirmar, dataBR, toast } from '../api';
 import Secao from '../components/Secao';
 import { BotaoNovo, COR, Opcoes, RodapeForm, TabelaRegistros, dataHoraBR } from '../components/Fin';
 import { recarregarPlano, usePlano } from '../plano';
+import { PagamentoPix, pedirPlano } from '../components/Assinar';
 
 const pct = (n: number) => `${n.toFixed(2).replace('.', ',')}%`;
 const Rotulo = ({ children }: { children: ReactNode }) => (
@@ -101,7 +102,7 @@ export function EmpresaDados() {
           <Grid container spacing={2.5}>
             <Grid size={{ xs: 12, md: 6 }}><Rotulo>Razão social *</Rotulo><TextField fullWidth value={d.empresa.razao} onChange={(e) => set('empresa', 'razao', e.target.value)} /></Grid>
             <Grid size={{ xs: 12, md: 6 }}><Rotulo>Nome fantasia *</Rotulo><TextField fullWidth value={d.empresa.fantasia} onChange={(e) => set('empresa', 'fantasia', e.target.value)} /></Grid>
-            <Grid size={{ xs: 12, md: 3 }}><Rotulo>CNPJ *</Rotulo><TextField fullWidth disabled value={d.empresa.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')} /></Grid>
+            <Grid size={{ xs: 12, md: 3 }}><Rotulo>CNPJ</Rotulo><TextField fullWidth disabled={!!JSON.parse(orig).empresa.cnpj} onChange={(e) => set('empresa', 'cnpj', e.target.value.replace(/\D/g, '').slice(0, 14))} value={d.empresa.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')} /></Grid>
             <Grid size={{ xs: 12, md: 3 }}><Rotulo>Telefone *</Rotulo><TextField fullWidth value={d.empresa.telefone} onChange={(e) => set('empresa', 'telefone', e.target.value)} /></Grid>
             <Grid size={{ xs: 12, md: 3 }}><Rotulo>E-mail *</Rotulo><TextField fullWidth value={d.empresa.email} onChange={(e) => set('empresa', 'email', e.target.value)} /></Grid>
             <Grid size={{ xs: 12, md: 3 }}><Rotulo>Fuso horário *</Rotulo>
@@ -402,6 +403,9 @@ export function MeuPlano() {
   const p = usePlano();
   const [ciclo, setCiclo] = useState<'mensal' | 'anual'>('anual');
   const [verTodos, setVerTodos] = useState(false);
+  const [pagar, setPagar] = useState(false);
+  const { hash, key } = useLocation();
+  useEffect(() => { if (hash === '#planos' && p) document.getElementById('planos')?.scrollIntoView({ behavior: 'smooth' }); }, [hash, key, !p]);
   const modulosRef = useRef<HTMLDivElement>(null);
   const planoAtual = p?.planos.find((x) => x.chave === p.empresa.plano);
   const desligados = useMemo(() => p?.modulos.filter((m) => !m.ativo) || [], [p]);
@@ -416,6 +420,13 @@ export function MeuPlano() {
   const iAtual = ordem.indexOf(planoAtual.chave);
   const ativos = p.modulos.filter((m) => m.ativo).length;
   const pendente = (pl: string) => p.solicitacoes.some((s) => s.tipo === 'plano' && s.plano === pl);
+  const teste = p.empresa.status === 'teste';
+  const pix = p.solicitacoes.find((s) => s.copia_e_cola);
+  const assinar = async (plano: string, txt: string) => {
+    if (!p.pix) return pedir({ tipo: 'plano', plano, ciclo }, txt);
+    if (pix?.plano === plano && pix.ciclo === ciclo) return setPagar(true);
+    if (await pedirPlano(plano, ciclo)) setPagar(true);
+  };
   const modsDoPlano = (pl: string) => {
     const i = ordem.indexOf(pl);
     return p.modulos.filter((m) => ordem.indexOf(m.plano) === i);
@@ -433,7 +444,7 @@ export function MeuPlano() {
         <Grid size={{ xs: 12, md: 5 }}>
           <Card sx={{ p: 3 }}>
             <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
-              <Stack direction="row" spacing={1} alignItems="center"><Chip label={planoAtual.nome.toUpperCase()} color="primary" variant="outlined" sx={{ fontWeight: 700 }} /><Typography color="text.secondary">seu plano hoje</Typography></Stack>
+              <Stack direction="row" spacing={1} alignItems="center"><Chip label={planoAtual.nome.toUpperCase()} color="primary" variant="outlined" sx={{ fontWeight: 700 }} /><Typography color="text.secondary">{teste ? 'liberado no teste' : 'seu plano hoje'}</Typography></Stack>
               <Box textAlign="right">
                 <Typography fontSize={24} fontWeight={800}>{p.assinantes}<Typography component="span" color="text.secondary"> / {limite ?? '∞'}</Typography></Typography>
                 <Typography fontSize={13} color="text.secondary">assinantes no seu plano</Typography>
@@ -483,7 +494,8 @@ export function MeuPlano() {
         </Table>
       </Card>
 
-      <Stack alignItems="center" mb={4}>
+      {pagar && pix && <Dialog open onClose={() => setPagar(false)} maxWidth="sm" fullWidth><DialogContent sx={{ p: 4 }}><PagamentoPix pedido={pix} /></DialogContent></Dialog>}
+      <Stack id="planos" alignItems="center" mb={4} sx={{ scrollMarginTop: 150 }}>
         <ToggleButtonGroup exclusive value={ciclo} onChange={(_, v) => v && setCiclo(v)} sx={{ bgcolor: '#fff', borderRadius: 5 }}>
           <ToggleButton value="mensal" sx={{ px: 4, borderRadius: 5 }}>Mensal</ToggleButton>
           <ToggleButton value="anual" sx={{ px: 4, borderRadius: 5 }}>Anual <Chip size="small" label="-16%" sx={{ ml: 1 }} /></ToggleButton>
@@ -491,13 +503,14 @@ export function MeuPlano() {
       </Stack>
       <Grid container spacing={3} mb={6}>
         {p.planos.map((pl, i) => {
-          const atual = pl.chave === planoAtual.chave;
+          const atual = !teste && pl.chave === planoAtual.chave;
           const valorMes = ciclo === 'anual' ? pl.anual / 12 : pl.mensal;
           const mods = modsDoPlano(pl.chave);
           let botao = 'Fazer upgrade';
-          if (atual) botao = p.empresa.ciclo === 'mensal' && ciclo === 'anual' ? 'Mudar para anual' : 'Seu plano atual';
+          if (teste) botao = 'Assinar este plano';
+          else if (atual) botao = p.empresa.ciclo === 'mensal' && ciclo === 'anual' ? 'Mudar para anual' : p.empresa.pago_ate ? 'Renovar' : 'Seu plano atual';
           else if (i < iAtual) botao = 'Mudar para este plano';
-          const desab = (atual && botao === 'Seu plano atual') || pendente(pl.chave);
+          const desab = (atual && botao === 'Seu plano atual') || (!p.pix && pendente(pl.chave));
           return (
             <Grid key={pl.chave} size={{ xs: 12, md: 4 }}>
               <Card sx={{ p: 3.5, height: '100%', position: 'relative', overflow: 'visible', border: pl.popular ? '2px solid' : undefined, borderColor: 'primary.main' }}>
@@ -512,7 +525,7 @@ export function MeuPlano() {
                   ))}
                 </Box>
                 <Button fullWidth size="large" variant="contained" disabled={desab} sx={{ borderRadius: 6, py: 1.5, fontSize: 18 }}
-                  onClick={() => pedir({ tipo: 'plano', plano: pl.chave, ciclo }, `${botao}: ${pl.nome} (${ciclo})?`)}>{pendente(pl.chave) ? 'Pedido em análise' : botao}</Button>
+                  onClick={() => assinar(pl.chave, `${botao}: ${pl.nome} (${ciclo})?`)}>{!p.pix && pendente(pl.chave) ? 'Pedido em análise' : botao}</Button>
                 {i === 0 ? (
                   <><Typography fontWeight={600} mt={3} mb={1}>Módulos inclusos</Typography>
                     <Stack direction="row" flexWrap="wrap" gap={1}>{mods.map((m) => <Chip key={m.chave} label={m.nome} color="primary" variant="outlined" />)}</Stack></>

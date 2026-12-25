@@ -1,11 +1,11 @@
 import 'reflect-metadata';
 import { Module } from '@nestjs/common';
-import { APP_GUARD, NestFactory } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Db } from './db';
-import { AuthController, AuthGuard } from './auth';
+import { AuthController, AuthGuard, EmpresaInterceptor } from './auth';
 import { EventsGateway } from './events.gateway';
 import { DashboardController } from './dashboard.controller';
 import { AgendaController } from './agenda.controller';
@@ -36,7 +36,7 @@ import { NavalhaPayController, PlanosController, PreAprovadosController, PreCanc
     ClientesController, ClientesBloqueadosController, ClientesRecomprasController, EstoqueController, AuditoriasController, ComissoesController,
     RelatoriosController, InteligenciaController, ExportacoesController, PoteController, AcademiaController, MarketingController,
     PlataformaController, EmpresaController, GruposController, ModulosController, WhatsappController, VisaoController, IndicacoesController, TotemController],
-  providers: [Db, EventsGateway, { provide: APP_GUARD, useClass: AuthGuard }],
+  providers: [Db, EventsGateway, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_INTERCEPTOR, useClass: EmpresaInterceptor }],
 })
 class AppModule {}
 

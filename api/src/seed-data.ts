@@ -198,13 +198,10 @@ export function seedFinanceiro(db: DatabaseSync) {
   db.exec('COMMIT');
 }
 
-/** Cadastros financeiros (categorias, contas, formas) e contas a pagar/receber no modelo novo. */
-export function seedMovimentacoes(db: DatabaseSync) {
-  if (db.prepare("SELECT 1 FROM configuracoes WHERE chave = 'seed_movimentacoes'").get()) return;
+/** Categorias financeiras e formas de pagamento que toda barbearia precisa ter para usar o Caixa e o Financeiro. */
+export function cadastrosFinanceiros(db: DatabaseSync) {
   const run = (sql: string, ...p: any[]) => db.prepare(sql).run(...p);
   const id = (sql: string, ...p: any[]) => Number(run(sql, ...p).lastInsertRowid);
-  db.exec('BEGIN');
-
   // Categorias financeiras: primárias e subcategorias
   const cat: Record<string, number> = {};
   const primaria = (nome: string, tipo: string) => (cat[`${tipo}:${nome}`] = id('INSERT INTO categorias_financeiras (nome, tipo) VALUES (?, ?)', nome, tipo));
@@ -221,10 +218,6 @@ export function seedMovimentacoes(db: DatabaseSync) {
   sub('Água', 'Contas de consumo', 'pagar');
   sub('Internet', 'Contas de consumo', 'pagar');
 
-  // Contas bancárias (fictícias)
-  const nubank = id("INSERT INTO contas_bancarias (nome, banco, agencia, conta, tipo_conta) VALUES ('Nubank', '260 - NUBANK', '0001', '1234567-8', 'Conta corrente')");
-  const stone = id("INSERT INTO contas_bancarias (nome, banco, agencia, conta, tipo_conta) VALUES ('STONE', '000 - Outros', '0001', '998877-1', 'Conta corrente')");
-
   // Formas de pagamento de comanda e de despesa
   const fc: [string, string, string, number][] = [
     ['Dinheiro', 'dinheiro', 'avista', 0], ['Pix', 'pix', 'avista', 0], ['Cortesia', 'cortesia', 'avista', 0], ['Convênio', 'convenio', 'avista', 0],
@@ -235,6 +228,21 @@ export function seedMovimentacoes(db: DatabaseSync) {
   const fd: Record<string, number> = {};
   for (const [n, k] of [['PIX', 'pix'], ['Dinheiro', 'dinheiro'], ['Cartão de crédito PJ', 'credito'], ['Cartão de crédito PF', 'credito_pf'], ['Boleto', 'boleto']])
     fd[k] = id("INSERT INTO formas_pagamento (nome, uso, chave) VALUES (?, 'despesa', ?)", n, k);
+
+  return { cat, fd };
+}
+
+/** Cadastros financeiros (categorias, contas, formas) e contas a pagar/receber no modelo novo. */
+export function seedMovimentacoes(db: DatabaseSync) {
+  if (db.prepare("SELECT 1 FROM configuracoes WHERE chave = 'seed_movimentacoes'").get()) return;
+  const run = (sql: string, ...p: any[]) => db.prepare(sql).run(...p);
+  const id = (sql: string, ...p: any[]) => Number(run(sql, ...p).lastInsertRowid);
+  db.exec('BEGIN');
+  const { cat, fd } = cadastrosFinanceiros(db);
+
+  // Contas bancárias (fictícias)
+  const nubank = id("INSERT INTO contas_bancarias (nome, banco, agencia, conta, tipo_conta) VALUES ('Nubank', '260 - NUBANK', '0001', '1234567-8', 'Conta corrente')");
+  const stone = id("INSERT INTO contas_bancarias (nome, banco, agencia, conta, tipo_conta) VALUES ('STONE', '000 - Outros', '0001', '998877-1', 'Conta corrente')");
 
   // Despesas antigas viram contas a pagar
   const mapa: Record<string, string> = { Aluguel: 'pagar:Aluguel', Produtos: 'pagar:Produtos', Tecnologia: 'pagar:Tecnologia', Serviços: 'pagar:Serviços' };

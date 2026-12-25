@@ -1,18 +1,12 @@
 import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { Db } from './db';
-import { addDays, isYmd, ymd } from './util';
+import { addDays, isYmd, ymd, somaMes } from './util';
 import { dinheiro, hoje } from './caixa.controller';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const pct = (v: any) => { const n = Number(v) || 0; if (n < 0 || n > 100) throw new BadRequestException('Percentual deve ficar entre 0 e 100.'); return n; };
 const texto = (v: any, campo: string) => { const s = String(v ?? '').trim(); if (!s) throw new BadRequestException(`Informe ${campo}.`); return s; };
 const slug = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-const somaMes = (d: string, m: number) => {
-  const [a, mm, dd] = d.split('-').map(Number);
-  const alvo = new Date(a, mm - 1 + m, 1);
-  const ult = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
-  return ymd(new Date(alvo.getFullYear(), alvo.getMonth(), Math.min(dd, ult)));
-};
 
 /* ------------------------------------------------------------------ Cadastros financeiros */
 type Cfg = { tabela: string; campos: string[]; fixo?: Record<string, any>; lista: string; validar: (b: any) => void };

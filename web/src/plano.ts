@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import { store } from './store';
 
 export type ModuloPlano = { chave: string; nome: string; descricao: string; plano: string; ativo: boolean; liberado: boolean; em_breve?: boolean; do_plano?: boolean; excecao?: boolean | null };
 export type AddonPlano = { chave: string; nome: string; area: string; descricao: string; preco: number; ativo: boolean; liberado: boolean; em_breve?: boolean; excecao?: boolean | null };
 export type PlanoInfo = {
   criador: boolean; empresa: any; planos: any[]; faixas: { ate: number | null; pct: number; fixo: number }[]; faixa_atual: number; assinantes: number;
-  modulos: ModuloPlano[]; addons: AddonPlano[]; faturas: any[]; solicitacoes: any[];
+  modulos: ModuloPlano[]; addons: AddonPlano[]; faturas: any[]; solicitacoes: any[]; pix: boolean;
 };
 
 const CHAVE_VER_COMO = 'navalha_ver_como_cliente';
@@ -19,6 +20,12 @@ export function recarregarPlano() {
   return pedido;
 }
 export function limparPlano() { cache = null; pedido = null; ouvintes.forEach((o) => o(null)); }
+
+// Outro login não pode ver o plano de quem saiu.
+let usuario = store.getState().auth.user?.id;
+store.subscribe(() => { const id = store.getState().auth.user?.id; if (id !== usuario) { usuario = id; limparPlano(); } });
+// A API recusou por teste ou plano vencido: recarrega para abrir a tela de planos.
+window.addEventListener('navalha:pausado', () => { if (cache?.empresa.situacao.acesso) recarregarPlano().catch(() => {}); });
 
 /** O criador pode olhar o painel como a barbearia vê (com as travas do plano). */
 export const verComoCliente = () => localStorage.getItem(CHAVE_VER_COMO) === '1';
@@ -47,5 +54,5 @@ export function liberado(p: PlanoInfo | null, chave?: string) {
   return !!p.modulos.find((m) => m.chave === chave)?.ativo;
 }
 
-export const nomePlano = (p: PlanoInfo | null) => p?.planos.find((x) => x.chave === p.empresa?.plano)?.nome?.replace('Navalha ', 'Plano ') || 'Plano';
+export const nomePlano = (p: PlanoInfo | null) => p?.empresa.status === 'teste' ? 'Teste grátis' : p?.planos.find((x) => x.chave === p.empresa?.plano)?.nome?.replace('Navalha ', 'Plano ') || 'Plano';
 export const NOME_PLANO: Record<string, string> = { start: 'Plano Start', essential: 'Plano Essential', full: 'Plano Full' };

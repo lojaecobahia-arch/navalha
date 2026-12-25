@@ -6,11 +6,15 @@ import {
 } from '@mui/material';
 import RestartAlt from '@mui/icons-material/RestartAlt';
 import Add from '@mui/icons-material/Add';
-import { api, alertaErro, brl, confirmar, dataBR, toast } from '../api';
+import { api, alertaErro, brl, confirmar, dataBR, toast, whatsapp } from '../api';
 import { recarregarPlano } from '../plano';
 import { lerDinheiro } from '../financeiro';
 
 const ST: Record<string, 'success' | 'warning' | 'error' | 'default'> = { ativa: 'success', suspensa: 'warning', cancelada: 'default', paga: 'success', pendente: 'warning', atrasada: 'error' };
+const SIT: Record<string, [string, 'success' | 'warning' | 'error' | 'default' | 'info']> = {
+  ativa: ['ativa', 'success'], teste: ['testando', 'info'], teste_vencido: ['teste vencido', 'error'], plano_vencido: ['plano vencido', 'error'], suspensa: ['suspensa', 'warning'], cancelada: ['cancelada', 'default'],
+};
+const prazo = (e: any) => (e.status === 'teste' ? `teste até ${new Date(e.teste_ate).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : e.pago_ate ? `pago até ${dataBR(e.pago_ate)}` : '');
 const PLANO: Record<string, string> = { start: 'Start', essential: 'Essential', full: 'Full' };
 const VAZIA = { nome: '', razao: '', cnpj: '', responsavel: '', email: '', telefone: '', cidade: '', plano: 'start', ciclo: 'mensal', status: 'ativa', assinantes: 0, cartao: '', observacao: '' };
 
@@ -43,6 +47,7 @@ function FormEmpresa({ inicial, onClose, onSalvo }: { inicial: any; onClose: () 
           <Grid size={{ xs: 12, md: 3 }}><TextField select fullWidth label="Ciclo" value={e.ciclo} onChange={(x) => setE({ ...e, ciclo: x.target.value })}>
             <MenuItem value="mensal">Mensal</MenuItem><MenuItem value="anual">Anual</MenuItem></TextField></Grid>
           <Grid size={{ xs: 12, md: 3 }}><TextField select fullWidth label="Status" value={e.status} onChange={(x) => setE({ ...e, status: x.target.value })}>
+            {inicial.status === 'teste' && <MenuItem value="teste">Teste grátis</MenuItem>}
             <MenuItem value="ativa">Ativa</MenuItem><MenuItem value="suspensa">Suspensa (tudo travado)</MenuItem><MenuItem value="cancelada">Cancelada</MenuItem></TextField></Grid>
           {!e.local && campo('assinantes', 'Assinantes dela', 3, { type: 'number' })}
           {campo('cartao', 'Cartão de cobrança (ex.: Visa •••• 1234)')}
@@ -90,6 +95,30 @@ function IndicacoesRecebidas() {
   );
 }
 
+/** Conta Pix que recebe os planos vendidos. */
+function ContaPix() {
+  const [p, setP] = useState<any>(null);
+  const [aberto, setAberto] = useState(false);
+  const carregar = () => api.get('/plataforma/pix').then((r) => setP(r.data)).catch(alertaErro);
+  useEffect(() => { carregar(); }, []);
+  if (!p) return null;
+  const salvar = async () => { try { await api.put('/plataforma/pix', p); toast('Conta Pix salva'); setAberto(false); carregar(); } catch (e) { alertaErro(e); } };
+  const campo = (k: string, l: string, ajuda?: string) => <TextField label={l} helperText={ajuda} value={p[k]} onChange={(e) => setP({ ...p, [k]: e.target.value })} />;
+  return (
+    <>
+      <Alert severity={p.chave ? 'success' : 'warning'} sx={{ mb: 3 }} action={<Button color="inherit" onClick={() => setAberto(true)}>{p.chave ? 'Alterar' : 'Cadastrar'}</Button>}>
+        {p.chave ? `Os planos são pagos no Pix ${p.chave} (${p.nome}).` : 'Cadastre sua chave Pix para as barbearias pagarem o plano por QR Code. Sem ela, o cliente só envia o pedido.'}</Alert>
+      <Dialog open={aberto} onClose={() => { setAberto(false); carregar(); }} maxWidth="xs" fullWidth>
+        <DialogTitle>Conta que recebe os planos</DialogTitle>
+        <DialogContent><Stack spacing={2} mt={1}>
+          {campo('chave', 'Chave Pix', 'CPF, CNPJ, e-mail, chave aleatória ou celular com +55')}{campo('nome', 'Nome do titular')}{campo('cidade', 'Cidade')}
+        </Stack></DialogContent>
+        <DialogActions><Button onClick={() => { setAberto(false); carregar(); }}>Cancelar</Button><Button variant="contained" onClick={salvar}>Salvar</Button></DialogActions>
+      </Dialog>
+    </>
+  );
+}
+
 export function PlataformaPainel() {
   const nav = useNavigate();
   const [r, setR] = useState<any>(null);
@@ -101,7 +130,10 @@ export function PlataformaPainel() {
     api.get('/plataforma/empresas').then((x) => setLista(x.data)).catch(alertaErro);
   };
   useEffect(() => { carregar(); }, []);
+  const link = `${window.location.origin}/planos`;
   const resolver = async (s: any, aprovar: boolean) => {
+    if (s.valor && !(await confirmar(aprovar ? `O Pix de ${brl(s.valor)} caiu na sua conta?` : 'Recusar este pedido?',
+      aprovar ? `O ${PLANO[s.plano]} ${s.ciclo} de ${s.empresa} é liberado na hora.` : 'A barbearia volta para a escolha do plano.'))) return;
     try { await api.put(`/plataforma/solicitacoes/${s.id}`, { aprovar }); toast(aprovar ? 'Pedido aprovado' : 'Pedido recusado'); carregar(); recarregarPlano(); } catch (e) { alertaErro(e); }
   };
   if (!r) return <LinearProgress />;
@@ -111,25 +143,33 @@ export function PlataformaPainel() {
       <Typography variant="h4" fontWeight={800}>Painel do criador</Typography>
       <Typography color="text.secondary" mb={3}>As barbearias que usam o Navalha, o plano de cada uma, o que está ligado e as cobranças. Só você vê esta área.</Typography>
       <Grid container spacing={2} mb={3}>
-        <Grid size={{ xs: 6, md: 3 }}><Kpi t="Barbearias" v={String(r.empresas)} s={`${r.ativas} ativas`} /></Grid>
+        <Grid size={{ xs: 6, md: 3 }}><Kpi t="Barbearias" v={String(r.empresas)} s={`${r.ativas} ativas · ${r.testando} testando · ${r.vencidas} vencidas`} /></Grid>
         <Grid size={{ xs: 6, md: 3 }}><Kpi t="Receita recorrente (MRR)" v={brl(r.mrr)} s="planos das barbearias ativas" /></Grid>
         <Grid size={{ xs: 6, md: 3 }}><Kpi t="Faturas em aberto" v={String(r.atrasadas.n)} s={brl(r.atrasadas.v)} /></Grid>
         <Grid size={{ xs: 6, md: 3 }}><Kpi t="Por plano" v={r.por_plano.map((p: any) => p.n).join(' · ')} s={r.por_plano.map((p: any) => p.plano.replace('Navalha ', '')).join(' · ')} /></Grid>
       </Grid>
-      <IndicacoesRecebidas />
       {r.solicitacoes.length > 0 && (
         <Card sx={{ p: 3, mb: 3 }}>
           <Typography fontWeight={700} fontSize={18} mb={1.5}>Pedidos esperando você</Typography>
           {r.solicitacoes.map((s: any) => (
             <Stack key={s.id} direction="row" alignItems="center" spacing={2} sx={{ py: 1.2, borderBottom: '1px solid #F4F1EE' }}>
               <Box flex={1}><Typography fontWeight={600}>{s.empresa}</Typography>
-                <Typography color="text.secondary" fontSize={14}>{s.tipo === 'plano' ? `Quer o plano ${PLANO[s.plano]} (${s.ciclo})` : `Quer o add-on ${s.addon}`} · {dataBR(s.criado_em.slice(0, 10))}</Typography></Box>
+                <Typography color="text.secondary" fontSize={14}>{s.tipo === 'plano' ? `Quer o plano ${PLANO[s.plano]} (${s.ciclo})` : `Quer o add-on ${s.addon}`} · {dataBR(s.criado_em.slice(0, 10))}{s.valor && ` · Pix de ${brl(s.valor)} · ${s.avisou_em ? 'avisou que pagou' : 'ainda não avisou'}`}</Typography></Box>
               <Button color="error" onClick={() => resolver(s, false)}>Recusar</Button>
-              <Button variant="contained" onClick={() => resolver(s, true)}>Aprovar e cobrar</Button>
+              <Button variant="contained" onClick={() => resolver(s, true)}>{s.valor ? 'Recebi' : 'Aprovar e cobrar'}</Button>
             </Stack>
           ))}
         </Card>
       )}
+      <ContaPix />
+      <Card sx={{ p: 3, mb: 3 }}>
+        <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" alignItems={{ md: 'center' }} spacing={2}>
+          <Box><Typography fontWeight={700} fontSize={18}>Página de venda</Typography>
+            <Typography color="text.secondary">Mande este link para quem quer conhecer: {link}</Typography></Box>
+          <Button variant="outlined" onClick={() => navigator.clipboard.writeText(link).then(() => toast('Link copiado')).catch(() => toast('Copie o link pelo texto', 'info'))}>Copiar link</Button>
+        </Stack>
+      </Card>
+      <IndicacoesRecebidas />
       <Card sx={{ p: 3 }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2}>
           <Typography fontWeight={700} fontSize={18}>Barbearias clientes</Typography>
@@ -147,7 +187,7 @@ export function PlataformaPainel() {
                 <TableCell>{e.responsavel}<Typography fontSize={13} color="text.secondary">{e.email}</Typography></TableCell>
                 <TableCell>{PLANO[e.plano]} · {e.ciclo}</TableCell>
                 <TableCell>{e.assinantes}</TableCell>
-                <TableCell><Chip size="small" label={e.status} color={ST[e.status]} variant="outlined" /></TableCell>
+                <TableCell><Chip size="small" label={SIT[e.situacao.motivo][0]} color={SIT[e.situacao.motivo][1]} variant="outlined" /><Typography fontSize={12} color="text.secondary">{prazo(e)}</Typography></TableCell>
                 <TableCell>{e.em_aberto ? <Chip size="small" label={`${e.em_aberto} em aberto`} color="error" variant="outlined" /> : 'Em dia'}</TableCell>
                 <TableCell align="right"><Button size="small">Gerenciar</Button></TableCell>
               </TableRow>
@@ -177,8 +217,11 @@ export function PlataformaEmpresa() {
   const statusFatura = async (f: any, status: string) => {
     try { await api.put(`/plataforma/faturas/${f.id}`, { status }); toast('Fatura atualizada'); depois(); } catch (er) { alertaErro(er); }
   };
+  const maisTeste = async () => {
+    try { await api.post(`/plataforma/empresas/${e.id}/mais-teste`, { horas: 48 }); toast('Mais 48 horas de teste'); depois(); } catch (er) { alertaErro(er); }
+  };
   const excluir = async () => {
-    if (!(await confirmar(`Excluir ${e.nome}?`, 'Some a barbearia, as faturas e os módulos dela. Não dá para desfazer.'))) return;
+    if (!(await confirmar(`Excluir ${e.nome}?`, e.acesso ? 'Apaga o login e TODOS os dados dela: clientes, agenda, vendas e faturas. Não dá para desfazer.' : 'Some a barbearia, as faturas e os módulos dela. Não dá para desfazer.'))) return;
     try { await api.delete(`/plataforma/empresas/${e.id}`); nav('/plataforma'); } catch (er) { alertaErro(er); }
   };
   const lancar = async () => {
@@ -201,16 +244,18 @@ export function PlataformaEmpresa() {
     <Box>
       <Stack direction="row" justifyContent="space-between" alignItems="flex-start" mb={3}>
         <Box>
-          <Typography variant="h4" fontWeight={800}>{e.nome} <Chip label={e.status} color={ST[e.status]} sx={{ verticalAlign: 'middle' }} /></Typography>
-          <Typography color="text.secondary">{e.razao} · {e.cidade} · {e.responsavel} · {e.email} · {e.telefone}</Typography>
+          <Typography variant="h4" fontWeight={800}>{e.nome} <Chip label={SIT[e.situacao.motivo][0]} color={SIT[e.situacao.motivo][1]} sx={{ verticalAlign: 'middle' }} /></Typography>
+          <Typography color="text.secondary">{[e.razao, e.cidade, e.responsavel, e.email, e.telefone, prazo(e)].filter(Boolean).join(' · ')}</Typography>
         </Box>
         <Stack direction="row" spacing={1}>
+          {!!e.acesso && e.status !== 'ativa' && <Button variant="contained" onClick={maisTeste}>Dar mais 48h</Button>}
+          {!!e.acesso && <Button href={whatsapp(e.telefone.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''))} target="_blank" rel="noreferrer">WhatsApp</Button>}
           {!e.local && <Button color="error" onClick={excluir}>Excluir</Button>}
           <Button variant="outlined" onClick={() => setEditar(true)}>Editar dados e plano</Button>
         </Stack>
       </Stack>
       {e.local === 1 && <Alert severity="info" sx={{ mb: 3 }}>Esta é a barbearia desta instalação. O que você mudar aqui aparece na hora em Minha Empresa › Meu Plano e trava ou libera o menu dela. Para conferir, use “Ver como a barbearia vê” no seu nome, no canto de cima.</Alert>}
-      {e.status !== 'ativa' && <Alert severity="warning" sx={{ mb: 3 }}>Barbearia {e.status}: todos os módulos ficam travados até voltar para ativa.</Alert>}
+      {!e.situacao.acesso && <Alert severity="warning" sx={{ mb: 3 }}>Acesso pausado ({SIT[e.situacao.motivo][0]}): {e.acesso ? 'ela só vê a tela de planos. Os dados continuam guardados.' : 'todos os módulos ficam travados até voltar para ativa.'}</Alert>}
       <Grid container spacing={2} mb={3}>
         <Grid size={{ xs: 6, md: 3 }}><Kpi t="Plano" v={PLANO[e.plano]} s={`${e.ciclo} · ${brl(e.ciclo === 'anual' ? plano.anual / 12 : plano.mensal)}/mês`} /></Grid>
         <Grid size={{ xs: 6, md: 3 }}><Kpi t="Assinantes" v={String(e.assinantes)} s={`limite ${plano.assinantes ?? 'ilimitado'}`} /></Grid>

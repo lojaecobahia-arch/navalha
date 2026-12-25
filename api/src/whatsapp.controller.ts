@@ -25,7 +25,7 @@ export class WhatsappController {
 
   /** Verificação que a Meta faz quando você cadastra o webhook. */
   @Public()
-  @Get('webhook')
+  @Get(['webhook', 'webhook/:empresa'])
   verificar(@Query('hub.mode') modo: string, @Query('hub.verify_token') token: string, @Query('hub.challenge') desafio: string) {
     const m = this.meta();
     if (modo === 'subscribe' && m.verify_token && token === m.verify_token) return desafio;
@@ -33,7 +33,7 @@ export class WhatsappController {
   }
 
   @Public()
-  @Post('webhook')
+  @Post(['webhook', 'webhook/:empresa'])
   @HttpCode(200)
   async receber(@Req() req: any, @Body() body: any, @Headers('x-hub-signature-256') assinatura?: string) {
     const m = this.meta();
@@ -44,7 +44,7 @@ export class WhatsappController {
       if (a.length !== b.length || !timingSafeEqual(a, b)) throw new ForbiddenException('Assinatura inválida.');
     }
     const cfg = this.atendente.config();
-    const addon = liberados(this.db, 1).addons.find((x: any) => x.chave === 'ia');
+    const addon = liberados(this.db, this.db.empresaId).addons.find((x: any) => x.chave === 'ia');
     if (!cfg.ligada || !addon?.ativo || !m.token || !m.phone_id) return { ok: true, ignorado: true };
 
     for (const entrada of body?.entry || []) {
