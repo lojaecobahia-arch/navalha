@@ -30,9 +30,11 @@ const lerDuracao = (v: string) => {
 };
 const mb = (b: number) => `${(b / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
 
+/** Quem gerencia cursos: o criador (para todas as barbearias) e o dono (só os da barbearia dele). */
 export function useAdmin() {
-  return useAppSelector((s) => s.auth.user?.papel) === 'admin';
+  return ['admin', 'dono'].includes(useAppSelector((s) => s.auth.user?.papel) || '');
 }
+const useDono = () => useAppSelector((s) => s.auth.user?.papel) === 'dono';
 
 /** Envia o arquivo como corpo bruto, com progresso. */
 async function enviarArquivo(f: File, progresso: (p: number) => void): Promise<string> {
@@ -67,6 +69,7 @@ function BotaoArquivo({ aceita, rotulo, onArquivo, disabled }: { aceita: string;
 export function AcademiaGerenciar() {
   const nav = useNavigate();
   const admin = useAdmin();
+  const dono = useDono();
   const [lista, setLista] = useState<any[] | null>(null);
   const carregar = () => api.get('/academia/admin/trilhas').then((r) => setLista(r.data)).catch(alertaErro);
   useEffect(() => { if (admin) carregar(); }, [admin]);
@@ -85,7 +88,9 @@ export function AcademiaGerenciar() {
       <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" spacing={2} mb={3}>
         <Box>
           <Typography variant="h4" fontWeight={700}>Gerenciar cursos</Typography>
-          <Typography color="text.secondary">Crie trilhas, envie os vídeos das aulas e publique. Só o que estiver publicado aparece na Academia para a equipe e os clientes.</Typography>
+          <Typography color="text.secondary">{dono
+            ? 'Crie os cursos da sua barbearia, envie os vídeos das aulas e publique. Só a sua barbearia vê estes cursos.'
+            : 'Crie trilhas, envie os vídeos das aulas e publique. O que estiver publicado aparece na Academia de todas as barbearias.'}</Typography>
         </Box>
         <Box><Button variant="contained" size="large" startIcon={<AddOutlined />} onClick={() => nav('/academia/gerenciar/nova')}>Nova trilha</Button></Box>
       </Stack>
@@ -138,13 +143,14 @@ export function AcademiaGerenciar() {
 
 // ───────────── Editor da trilha ─────────────
 
-const VAZIA = { titulo: '', categoria: '', autor: '', autor_bio: '', descricao: '', cor: 'var(--nv-primaria)', capa_url: '', publicada: false, ao_vivo: false, avulso: false, bloqueada: false };
+const VAZIA = { titulo: '', categoria: '', autor: '', autor_bio: '', descricao: '', cor: '#8B5A2B', capa_url: '', publicada: false, ao_vivo: false, avulso: false, bloqueada: false };
 
 export function AcademiaEditarTrilha() {
   const { id } = useParams();
   const nova = id === 'nova';
   const nav = useNavigate();
   const admin = useAdmin();
+  const dono = useDono();
   const [t, setT] = useState<any>(nova ? { ...VAZIA, aulas: [], categorias: [] } : null);
   const [capaEnvio, setCapaEnvio] = useState<number | null>(null);
   const [aula, setAula] = useState<any>(null);
@@ -224,7 +230,7 @@ export function AcademiaEditarTrilha() {
             <Stack direction="row" spacing={3} mt={2} flexWrap="wrap" useFlexGap>
               <FormControlLabel control={<Switch checked={!!t.ao_vivo} onChange={(e) => setT({ ...t, ao_vivo: e.target.checked })} />} label="Gravação de ao vivo" />
               <FormControlLabel control={<Switch checked={!!t.avulso} onChange={(e) => setT({ ...t, avulso: e.target.checked })} />} label="Conteúdo avulso (fora das trilhas)" />
-              <FormControlLabel control={<Switch checked={!!t.bloqueada} onChange={(e) => setT({ ...t, bloqueada: e.target.checked })} />} label="Fora do plano (aparece com cadeado)" />
+              {!dono && <FormControlLabel control={<Switch checked={!!t.bloqueada} onChange={(e) => setT({ ...t, bloqueada: e.target.checked })} />} label="Fora do plano (aparece com cadeado)" />}
             </Stack>
           </Card>
 

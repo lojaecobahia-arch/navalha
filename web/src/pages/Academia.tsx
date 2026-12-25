@@ -713,10 +713,11 @@ export function AcademiaPlayer() {
   const [link, setLink] = useState('');
   const [editar, setEditar] = useState(false);
   const ultimo = useRef(0);
-  const admin = useAdmin();
+  const gestor = useAdmin();
   useEffect(() => { setEditar(false); setLink(''); }, [id]);
   if (!d) return null;
   const { aula, trilha } = d;
+  const admin = gestor && trilha.propria;
   const lista = trilha.modulos.flatMap((m: any) => m.aulas.map((a: any) => ({ ...a, modulo: m.nome })));
   const progresso = (segundos: number, concluida = false) => api.post(`/academia/aulas/${aula.id}/progresso`, { segundos, concluida });
   const concluir = async () => {
@@ -743,7 +744,7 @@ export function AcademiaPlayer() {
                     <Typography sx={{ opacity: 0.75 }}>Envie o arquivo em Gerenciar cursos ou cole um link do YouTube, Vimeo ou .mp4.</Typography>
                     <Stack direction="row" spacing={1}><Button variant="contained" onClick={() => nav(`/academia/gerenciar/${trilha.id}`)}>Enviar vídeo</Button>
                       <Button variant="outlined" sx={{ color: '#fff', borderColor: '#555' }} onClick={() => setEditar(true)}>Colar link</Button></Stack>
-                  </> : <Typography sx={{ opacity: 0.75 }}>Em breve. Avise o administrador da barbearia.</Typography>}
+                  </> : <Typography sx={{ opacity: 0.75 }}>Em breve.</Typography>}
                 </Stack>
               )}
           </Box>

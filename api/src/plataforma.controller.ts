@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, Put, Req } from '@nestjs/common';
+import { apagarArquivosDe } from './academia.controller';
 import { Db } from './db';
 import { Public, SemPlano } from './auth';
 import { ADDONS, FAIXAS, HORAS_TESTE, MODULOS, PLANOS, planoInclui, situacao } from './plataforma-dados';
@@ -222,9 +223,11 @@ export class PlataformaController {
     this.db.tx(() => {
       this.db.run('DELETE FROM usuarios WHERE empresa_id = ?', e.id);
       for (const t of ['plataforma_modulos', 'plataforma_faturas', 'plataforma_solicitacoes', 'indicacoes', 'indicacao_extrato', 'indicacao_codigos']) this.db.run(`DELETE FROM ${t} WHERE empresa_id = ?`, e.id);
+      for (const t of ['academia_avaliacoes', 'academia_aulas']) this.db.run(`DELETE FROM ${t} WHERE trilha_id IN (SELECT id FROM academia_trilhas WHERE empresa_id = ?)`, e.id);
+      this.db.run('DELETE FROM academia_trilhas WHERE empresa_id = ?', e.id);
       this.db.run('DELETE FROM plataforma_empresas WHERE id = ?', e.id);
     });
-    if (e.acesso) this.db.apagarBarbearia(e.id);
+    if (e.acesso) { this.db.apagarBarbearia(e.id); apagarArquivosDe(e.id); }
     return { ok: true };
   }
 

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -12,7 +12,7 @@ test('cadastro, isolamento, teste de 48h e compra', async (t) => {
   mkdirSync(path.join(dir, 'barbearias')); writeFileSync(path.join(dir, 'barbearias', '5.db'), 'sobra de outro banco');
   const p = spawn(process.execPath, [path.join(import.meta.dirname, '../dist/main.js')], { env: { ...process.env, PORT: '3398', DB_FILE: arq }, stdio: ['ignore', 'ignore', 'pipe'] });
   let erros = ''; p.stderr.on('data', (d) => { erros += d; });
-  t.after(() => p.kill());
+  t.after(async () => { p.kill(); await new Promise((r) => p.once('exit', r)); rmSync(dir, { recursive: true, force: true }); });
   const req = async (method, url, body, token, h = {}) => {
     const r = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }), ...h }, body: body && JSON.stringify(body) });
     const txt = await r.text();
@@ -65,7 +65,7 @@ test('cadastro, isolamento, teste de 48h e compra', async (t) => {
   // Só o criador entra na plataforma e na gestão dos cursos; add-ons ficam fora do teste
   assert.equal((await req('GET', '/plataforma/empresas', null, A)).status, 403);
   assert.equal((await req('PUT', '/plataforma/pix', { chave: '' }, A)).status, 403);
-  assert.equal((await req('GET', '/academia/admin/trilhas', null, A)).status, 403);
+  assert.deepEqual((await req('GET', '/academia/admin/trilhas', null, A)).body, []);
   const minha = async (tk) => (await req('GET', '/plataforma/minha', null, tk)).body;
   let m = await minha(A);
   assert.equal(m.empresa.situacao.motivo, 'teste');

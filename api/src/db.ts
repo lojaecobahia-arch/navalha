@@ -137,7 +137,8 @@ function migrar(db: DatabaseSync) {
     ['contrato_nome', 'TEXT'], ['contrato', 'TEXT'], ['regras', 'TEXT'], ['criado_em', 'TEXT'], ['atualizado_em', 'TEXT']]) add('planos', c, d);
   db.exec("UPDATE planos SET criado_em = datetime('now','localtime','-200 days'), atualizado_em = datetime('now','localtime','-3 days') WHERE criado_em IS NULL");
   // Academia: capa enviada, rascunho/publicado e material de apoio (só se a tabela já existir)
-  if (cols('academia_trilhas').length) { add('academia_trilhas', 'capa_url', 'TEXT'); add('academia_trilhas', 'publicada', 'INTEGER NOT NULL DEFAULT 1'); }
+  if (cols('academia_trilhas').length) { add('academia_trilhas', 'capa_url', 'TEXT'); add('academia_trilhas', 'publicada', 'INTEGER NOT NULL DEFAULT 1');
+    add('academia_trilhas', 'empresa_id', 'INTEGER'); } // vazio = curso do criador, para todas as barbearias
   if (cols('academia_aulas').length) add('academia_aulas', 'material_url', 'TEXT');
   add('servicos', 'categoria', 'TEXT');
   add('produtos', 'categoria', 'TEXT');

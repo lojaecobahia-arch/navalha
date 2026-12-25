@@ -128,7 +128,7 @@ export class AuthController {
     const { id, uid } = this.db.tx(() => {
       const id = Number(this.db.run(`INSERT INTO plataforma_empresas (nome, responsavel, email, telefone, plano, ciclo, status, acesso, teste_ate, criado_em)
         VALUES (?, ?, ?, ?, 'full', 'mensal', 'teste', 1, ?, ?)`, barbearia, nome, email, telefone, new Date(agora + HORAS_TESTE * 3_600_000).toISOString(), agoraLocal()).lastInsertRowid);
-      // papel 'dono' e não 'admin': admin gerencia os cursos da Academia, que são de todas as barbearias
+      // papel 'dono' e não 'admin': na Academia, o dono só gerencia os cursos da barbearia dele
       const uid = Number(this.db.run("INSERT INTO usuarios (nome, email, senha_hash, papel, empresa_id) VALUES (?, ?, ?, 'dono', ?)", nome, email, hash, id).lastInsertRowid);
       return { id, uid };
     });

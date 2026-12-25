@@ -2,14 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 test('editar agendamento', async (t) => {
-  const base = 'http://127.0.0.1:3395/api';
-  const p = spawn(process.execPath, [path.join(import.meta.dirname, '../dist/main.js')], { env: { ...process.env, PORT: '3395', DB_FILE: path.join(mkdtempSync(path.join(tmpdir(), 'navalha-')), 't.db') }, stdio: 'ignore' });
-  t.after(() => p.kill());
+  const base = 'http://127.0.0.1:3395/api', dir = mkdtempSync(path.join(tmpdir(), 'navalha-'));
+  const p = spawn(process.execPath, [path.join(import.meta.dirname, '../dist/main.js')], { env: { ...process.env, PORT: '3395', DB_FILE: path.join(dir, 't.db') }, stdio: 'ignore' });
+  t.after(async () => { p.kill(); await new Promise((r) => p.once('exit', r)); rmSync(dir, { recursive: true, force: true }); });
   for (let i = 0; ; i++) { try { await fetch(`${base}/auth/me`); break; } catch (e) { if (i > 120) throw e; await new Promise((r) => setTimeout(r, 500)); } }
   let tk;
   const req = async (method, url, body) => {

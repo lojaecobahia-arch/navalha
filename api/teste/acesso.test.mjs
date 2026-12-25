@@ -2,14 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 test('troca de login e senha', async (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'navalha-'));
   const p = spawn(process.execPath, [path.join(import.meta.dirname, '../dist/main.js')], { env: { ...process.env, PORT: '3399', DB_FILE: path.join(dir, 't.db') }, stdio: 'ignore' });
-  t.after(() => p.kill());
+  t.after(async () => { p.kill(); await new Promise((r) => p.once('exit', r)); rmSync(dir, { recursive: true, force: true }); });
   const req = async (method, url, body, token) => {
     const r = await fetch(`http://127.0.0.1:3399/api${url}`, { method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) }, body: body && JSON.stringify(body) });
     return { status: r.status, body: await r.json() };
