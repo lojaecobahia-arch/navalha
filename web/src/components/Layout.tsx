@@ -17,6 +17,7 @@ import { NOME_PLANO, alternarVerComoCliente, liberado, limparPlano, nomePlano, u
 import { MENU, contem, localizar, type Aviso, type ItemMenu } from '../menu';
 import { alternarSidebar, sair, useAppDispatch, useAppSelector } from '../store';
 import { api, iniciais } from '../api';
+import MeuAcesso from './MeuAcesso';
 import { CHAVE_APARENCIA, FAIXA_POSTE, MARCA, lerAparencia } from '../theme';
 
 const TXT = '#EDE3D3', TXT2 = '#A89A89', ATIVO = 'rgba(var(--nv-destaque-rgb),.16)';
@@ -152,6 +153,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [secoes, setSecoes] = useState<Record<string, boolean>>({});
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [aviso, setAviso] = useState<ItemMenu | null>(null);
+  const [acesso, setAcesso] = useState(false);
   const plano = usePlano();
   const trilha = pathname === '/' ? ['Visão do Dono'] : localizar(pathname);
   const larg = curto ? 88 : LARG;
@@ -229,8 +231,10 @@ export default function Layout({ children }: { children: ReactNode }) {
             <ExpandMore />
           </Stack>
           <AvisoPlano titulo={aviso?.titulo || ''} aviso={aviso?.aviso || null} onClose={() => setAviso(null)} />
+          {acesso && <MeuAcesso onClose={() => setAcesso(false)} />}
           <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
             <MenuItem disabled>{user?.email}</MenuItem>
+            <MenuItem onClick={() => { setAnchor(null); setAcesso(true); }}>Meu login e senha</MenuItem>
             {plano?.criador && <MenuItem onClick={() => { setAnchor(null); alternarVerComoCliente(); }}>
               {verComoCliente() ? 'Voltar a ver tudo (criador)' : 'Ver como a barbearia vê'}</MenuItem>}
             <MenuItem onClick={() => { setAnchor(null); limparPlano(); dispatch(sair()); nav('/login'); }}>Sair</MenuItem>

@@ -35,7 +35,7 @@ PORT=3333 sh iniciar.sh
 
 Para atualizar depois: `git pull` e rode `sh iniciar.sh` de novo.
 
-- O banco não vai para o GitHub. No primeiro start o servidor cria `api/data/barbearia.db` com dados de demonstração e os logins de teste (`admin@barbearia.test` / `admin123`). **Troque essas senhas antes de abrir para clientes.**
+- O banco não vai para o GitHub. No primeiro start o servidor cria `api/data/barbearia.db` com dados de demonstração e os logins de teste (`admin@barbearia.test` / `admin123`). **Troque essas senhas antes de abrir para clientes** (clique no seu nome, no topo › Meu login e senha), em cada um dos logins.
 - Faça backup da pasta `api/data/`: lá ficam o banco, a chave de login (`.jwt-secret`) e as credenciais da Meta.
 - Outro caminho para o banco: variável `DB_FILE`. Chave de login fixa: variável `JWT_SECRET`.
 - Para manter rodando após fechar o terminal, use um gerenciador como `pm2 start iniciar.sh --name navalha` ou um serviço systemd.
