@@ -36,6 +36,7 @@ const CFG: Record<string, { titulo: string; campos: Campo[] }> = {
   ] },
   produtos: { titulo: 'Produtos', campos: [
     { k: 'nome', t: 'Nome', obrig: true, lista: true }, { k: 'filial_id', t: 'Filial', tipo: 'filial', obrig: true, lista: true },
+    { k: 'categoria', t: 'Categoria', lista: true },
     { k: 'preco', t: 'Preço', tipo: 'dinheiro', lista: true }, { k: 'estoque_atual', t: 'Estoque atual', tipo: 'numero', lista: true },
     { k: 'estoque_minimo', t: 'Estoque mínimo', tipo: 'numero', lista: true },
     { k: 'custo', t: 'Valor de custo', tipo: 'dinheiro' }, { k: 'recompra_dias', t: 'Recompra em (dias)', tipo: 'numero' },

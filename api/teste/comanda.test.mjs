@@ -117,6 +117,23 @@ test('fechar comanda', async (t) => {
   assert.deepEqual([ca.cliente, ca.agendamentos[0].cliente, ca.agendamentos[0].inicio, ca.itens[0].profissional, ca.itens[0].descricao.startsWith(s1.nome), ca.total > 0], [cli.nome, cli.nome, '2031-01-07T10:00', p1.nome, true, true]);
   assert.ok(!(await livres()).some((x) => x.id === a1));
 
+  // Nova comanda de consumo: produtos e profissional salvos de uma vez; erro em um item não deixa comanda aberta
+  const prods = (await req('GET', '/cadastros/produtos')).body, pf = prods.filter((x) => x.filial_id === 1), total = () => sql('SELECT COUNT(*) n FROM comandas')[0].n;
+  const nc = { cliente_id: cli.id, filial_id: 1, profissional_id: p2.id };
+  const consumo = (await req('GET', `/comandas/${(await req('POST', '/comandas', { ...nc, itens: [{ ref_id: pf[0].id, qtd: 2, valor_unit: 12.5 }, { ref_id: pf[1].id, qtd: 1 }] })).body.id}`)).body;
+  assert.deepEqual([consumo.total, consumo.itens.map((i) => [i.tipo, i.qtd, i.valor_unit, i.profissional])], [Math.round((25 + pf[1].preco) * 100) / 100, [['produto', 2, 12.5, p2.nome], ['produto', 1, pf[1].preco, p2.nome]]]);
+  const nAntes = total(), ok1 = { ref_id: pf[0].id, qtd: 1 };
+  const fil2 = (await req('POST', '/cadastros/filiais', { nome: 'Filial teste' })).body.id, outro = (await req('POST', '/cadastros/produtos', { nome: 'Gel teste', filial_id: fil2, categoria: 'Finalização', preco: 5 })).body.id;
+  assert.equal(sql('SELECT categoria FROM produtos WHERE id = ?', outro)[0].categoria, 'Finalização');
+  for (const itens of [[ok1, { ref_id: 99999, qtd: 1 }], [ok1, { ref_id: outro, qtd: 1 }], [ok1, { ref_id: pf[0].id, qtd: 0 }], [ok1, { ref_id: pf[0].id, qtd: 1.5 }], [{ ...ok1, valor_unit: -1 }], 'x'])
+    assert.equal((await req('POST', '/comandas', { ...nc, itens })).status, 400, JSON.stringify(itens));
+  assert.equal((await req('POST', '/comandas', { ...nc, filial_id: fil2, itens: [{ ref_id: outro, qtd: 1 }] })).status, 400); // profissional de outra filial
+  assert.equal(total(), nAntes);
+  assert.equal((await req('POST', `/agendamentos/${a1}/comanda`, { itens: [ok1] })).status, 400); // já tem comanda: não perde o produto calado
+  const a4 = (await req('POST', '/agendamentos', { profissional_id: p1.id, cliente_id: cli.id, data: '2031-01-09', hora: '10:00', servicos: [s1.id] })).body.id;
+  const misto = (await req('GET', `/comandas/${(await req('POST', `/agendamentos/${a4}/comanda`, { itens: [ok1], profissional_id: p2.id })).body.id}`)).body;
+  assert.deepEqual(misto.itens.map((i) => [i.tipo, i.profissional]), [['servico', p1.nome], ['produto', p2.nome]]);
+
   // Banco antigo: o desconto da comanda inteira vira desconto por item, sem mudar a comissão
   await parar();
   const db = new DatabaseSync(arq);

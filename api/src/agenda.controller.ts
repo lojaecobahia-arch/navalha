@@ -201,7 +201,9 @@ export class AgendaController {
   @Post('agendamentos/:id/comanda')
   abrirComanda(@Param('id') id: string, @Req() req: any, @Body() b?: any) {
     const a = this.achar(id);
+    const produtos = this.comandas.conferirProdutos(b?.itens, a.filial_id, b?.profissional_id);
     if (a.comanda_id && this.db.get('SELECT id FROM comandas WHERE id = ?', a.comanda_id)) {
+      if (produtos.length) throw new BadRequestException(`Este horário já está na comanda #${a.comanda_id}. Adicione os produtos nela.`);
       if (b?.comanda_id && Number(b.comanda_id) !== a.comanda_id) throw new BadRequestException(`Este horário já está na comanda #${a.comanda_id}.`);
       return { id: a.comanda_id, nova: false, fora: [] };
     }
@@ -215,6 +217,7 @@ export class AgendaController {
       if (s) this.comandas.addItem(String(c.id), { tipo: 'servico', ref_id: s.id, profissional_id: a.profissional_id, cliente_id: a.cliente_id });
       else fora.push(nome);
     }
+    for (const i of produtos) this.comandas.addItem(String(c.id), i);
     auditar(this.db, this.ref(a), req?.user?.nome, 'Alteração', [{ campo: 'Comanda', novo: `#${c.id}` }]);
     this.ev.emit('agenda:alterada', { data: a.inicio.slice(0, 10) });
     return { id: c.id, nova: true, fora };

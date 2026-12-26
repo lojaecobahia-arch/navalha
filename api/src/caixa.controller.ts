@@ -74,9 +74,25 @@ export class ComandasController {
   criar(@Body() b: any) {
     const cliente = b?.cliente_id ? Number(b.cliente_id) : null;
     if (cliente && !this.db.get('SELECT id FROM clientes WHERE id = ?', cliente)) throw new BadRequestException('Cliente não encontrado.');
+    const itens = this.conferirProdutos(b?.itens, filialDe(b?.filial_id), b?.profissional_id);
     const r = this.db.run('INSERT INTO comandas (filial_id, cliente_id, data) VALUES (?, ?, ?)', filialDe(b?.filial_id), cliente, hoje());
+    for (const i of itens) this.addItem(String(r.lastInsertRowid), i);
     this.ev.emit('agenda:alterada', { data: hoje() });
     return { id: Number(r.lastInsertRowid) };
+  }
+
+  /** Produtos da Nova comanda. Confere todos antes de gravar, para um erro não deixar comanda pela metade. */
+  conferirProdutos(itens: any, filial: number, profissional?: any) {
+    if (itens === undefined) return [];
+    if (!Array.isArray(itens) || itens.length > 100) throw new BadRequestException('Lista de produtos inválida.');
+    const prof = profissional ? Number(profissional) : null;
+    if (prof && !this.db.get('SELECT 1 FROM profissionais WHERE id = ? AND filial_id = ?', prof, filial)) throw new BadRequestException('O profissional não é desta filial.');
+    return itens.map((i) => {
+      const qtd = Number(i?.qtd);
+      if (!this.db.get('SELECT 1 FROM produtos WHERE id = ? AND filial_id = ?', Number(i?.ref_id), filial)) throw new BadRequestException('Produto não encontrado nesta filial.');
+      if (!Number.isInteger(qtd) || qtd < 1 || qtd > 9999) throw new BadRequestException('Informe a quantidade do produto.');
+      return { tipo: 'produto', ref_id: Number(i.ref_id), qtd, profissional_id: prof, ...(i.valor_unit !== undefined && { valor_unit: dinheiro(i.valor_unit, 'preço') }) };
+    });
   }
 
   @Post(':id/itens')

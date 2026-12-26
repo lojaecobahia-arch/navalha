@@ -27,6 +27,7 @@ import { useFormik } from 'formik';
 import * as Yup from 'yup';
 import { api, alertaErro, confirmar, iniciais, socket, toast, whatsapp } from '../api';
 import EditarAgendamento from '../components/EditarAgendamento';
+import NovaComanda from '../components/NovaComanda';
 import { setFilial, useAppDispatch, useAppSelector } from '../store';
 
 const INI = 8 * 60;
@@ -122,6 +123,7 @@ export default function Agenda() {
   const [novo, setNovo] = useState<{ prof?: number; hora?: string } | null>(null);
   const [menu, setMenu] = useState<{ el: HTMLElement; a: Ag } | null>(null);
   const [editar, setEditar] = useState<Ag>(null);
+  const [comanda, setComanda] = useState(false);
   const grade = useRef<HTMLDivElement>(null);
   const inputData = useRef<HTMLInputElement>(null);
 
@@ -196,7 +198,7 @@ export default function Agenda() {
         </Stack>
         <Stack direction="row" spacing={1.5}>
           <Button variant="outlined" color="inherit" startIcon={<Tv />} onClick={telaCheia}>Modo TV</Button>
-          <Button variant="outlined" color="inherit" startIcon={<ReceiptLong />} onClick={() => nav('/caixa/comandas')}>Nova comanda</Button>
+          <Button variant="outlined" color="inherit" startIcon={<ReceiptLong />} onClick={() => setComanda(true)}>Nova comanda</Button>
           <Button variant="contained" startIcon={<Add />} onClick={() => setNovo({})}>Novo agendamento</Button>
         </Stack>
       </Stack>
@@ -340,6 +342,7 @@ export default function Agenda() {
       </Menu>
 
       {editar && <EditarAgendamento key={editar.id} a={editar} filiais={filiais} fechar={() => setEditar(null)} salvo={carregar} opcoes={(el) => setMenu({ el, a: editar })} />}
+      {comanda && <NovaComanda fechar={() => setComanda(false)} criada={carregar} />}
       <NovoAgendamento aberto={!!novo} fechar={() => setNovo(null)} data={data} inicial={novo || {}} salvo={carregar} />
     </Box>
   );

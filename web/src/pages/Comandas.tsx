@@ -13,46 +13,8 @@ import PointOfSale from '@mui/icons-material/PointOfSale';
 import ReceiptLong from '@mui/icons-material/ReceiptLong';
 import { api, alertaErro, brl, confirmar, dataBR, iniciais, socket, toast } from '../api';
 import { lerDinheiro, nomeForma } from '../financeiro';
-import { useAppSelector } from '../store';
-
-function NovaComanda({ aberto, fechar, criada }: { aberto: boolean; fechar: () => void; criada: (id: number) => void }) {
-  const filial = useAppSelector((s) => s.ui.filial);
-  const [clientes, setClientes] = useState<any[]>([]);
-  const [cliente, setCliente] = useState<any>(null);
-  const [ags, setAgs] = useState<any[]>([]);
-  const [ag, setAg] = useState<number>(0); // 0 = sem agendamento
-  useEffect(() => { if (aberto) { setCliente(null); api.get('/cadastros/clientes').then((r) => setClientes(r.data)).catch(alertaErro); } }, [aberto]);
-  useEffect(() => {
-    let vale = true;
-    setAgs([]); setAg(0);
-    if (cliente) api.get(`/comandas/agendamentos/${cliente.id}`, { params: { filial } }).then((r) => { if (vale) { setAgs(r.data); setAg(r.data[0]?.id || 0); } }).catch(alertaErro);
-    return () => { vale = false; };
-  }, [cliente, filial]);
-  const criar = async () => {
-    try {
-      const { data } = ag ? await api.post(`/agendamentos/${ag}/comanda`) : await api.post('/comandas', { cliente_id: cliente?.id, filial_id: filial });
-      if (data.fora?.length) toast(`Fora do cadastro, lance à mão: ${data.fora.join(', ')}`, 'info');
-      fechar(); criada(data.id);
-    } catch (e) { alertaErro(e); }
-  };
-  return (
-    <Dialog open={aberto} onClose={fechar} fullWidth maxWidth="xs">
-      <DialogTitle>Nova comanda</DialogTitle>
-      <DialogContent>
-        <Autocomplete sx={{ mt: 1 }} options={clientes} value={cliente} onChange={(_, v) => setCliente(v)} getOptionLabel={(o: any) => o.nome}
-          isOptionEqualToValue={(a: any, b: any) => a.id === b.id} renderInput={(p) => <TextField {...p} label="Cliente (opcional)" />} />
-        {!!ags.length && (
-          <TextField select fullWidth sx={{ mt: 2.5 }} label="Agendamento" value={ag} onChange={(e) => setAg(Number(e.target.value))}
-            helperText={ag ? 'A comanda já abre com os serviços e o profissional deste horário.' : 'A comanda abre vazia.'}>
-            {ags.map((a) => <MenuItem key={a.id} value={a.id}>{dataBR(a.inicio.slice(0, 10))} {a.inicio.slice(11, 16)} · {a.servicos} · {a.profissional}</MenuItem>)}
-            <MenuItem value={0}>Sem agendamento</MenuItem>
-          </TextField>
-        )}
-      </DialogContent>
-      <DialogActions sx={{ p: 2.5 }}><Button onClick={fechar}>Cancelar</Button><Button variant="contained" onClick={criar}>Abrir comanda</Button></DialogActions>
-    </Dialog>
-  );
-}
+import NovaComanda from '../components/NovaComanda';
+import { setFilial, useAppDispatch, useAppSelector } from '../store';
 
 /** Põe mais um cliente na comanda: pelo horário marcado ou escolhendo serviço, valor e profissional. */
 function AdicionarAtendimento({ comanda, op, fechar, pronto }: { comanda: any; op: any; fechar: () => void; pronto: () => void }) {
@@ -249,6 +211,7 @@ function Detalhe({ id, mudou }: { id: number; mudou: (removida?: boolean) => voi
 }
 
 export default function Comandas() {
+  const dispatch = useAppDispatch();
   const filial = useAppSelector((s) => s.ui.filial);
   const [params] = useSearchParams();
   const pedida = Number(params.get('id')) || null;
@@ -304,7 +267,7 @@ export default function Comandas() {
         {sel ? <Detalhe key={sel} id={sel} mudou={(removida?: any) => { if (removida === true) setSel(null); carregar(); }} />
           : <Card sx={{ flex: 1, p: 6, textAlign: 'center' }}><ReceiptLong sx={{ fontSize: 48, color: 'text.disabled' }} /><Typography color="text.secondary" mt={1}>Selecione uma comanda ou abra uma nova.</Typography></Card>}
       </Stack>
-      <NovaComanda aberto={nova} fechar={() => setNova(false)} criada={(id) => { setStatus('aberta'); setSel(id); carregar(); }} />
+      {nova && <NovaComanda fechar={() => setNova(false)} criada={(id, f) => { dispatch(setFilial(f)); setStatus('aberta'); setSel(id); carregar(); }} />}
     </Box>
   );
 }
