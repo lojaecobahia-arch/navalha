@@ -115,14 +115,17 @@ export const theme = createTheme(
       },
       MuiChip: { styleOverrides: { root: { borderRadius: 6, fontWeight: 600 } } },
       MuiOutlinedInput: { styleOverrides: { root: { backgroundColor: C.papel }, notchedOutline: { borderColor: misturar(C.borda, '#000000', 0.06) } } },
+      // Telas estreitas: a tabela rola de lado dentro do cartão em vez de cortar as colunas
+      MuiTable: { styleOverrides: { root: { '@media (max-width:1199.95px)': { display: 'block', overflowX: 'auto' } } } },
       MuiTableCell: {
         styleOverrides: {
           root: { borderColor: misturar(C.borda, '#FFFFFF', 0.35) },
           head: { fontWeight: 700, color: C.texto2, backgroundColor: misturar(C.creme, '#FFFFFF', 0.5), textTransform: 'uppercase', fontSize: 12, letterSpacing: 0.6 },
         },
       },
+      MuiTabs: { defaultProps: { variant: 'scrollable', scrollButtons: 'auto', allowScrollButtonsMobile: true } },
       MuiTab: { styleOverrides: { root: { textTransform: 'none', fontWeight: 700 } } },
-      MuiDialog: { styleOverrides: { paper: { backgroundColor: C.papel } } },
+      MuiDialog: { styleOverrides: { paper: { backgroundColor: C.papel, '@media (max-width:599.95px)': { margin: 12, maxWidth: 'calc(100% - 24px)', width: 'calc(100% - 24px)' } } } },
     },
   },
   ptBR,

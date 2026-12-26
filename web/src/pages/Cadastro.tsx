@@ -128,7 +128,7 @@ export default function Cadastro() {
       <Button variant="contained" size="large" startIcon={<AddBox />} onClick={() => setEdit({})}>Novo</Button>
       <Divider sx={{ my: 3, borderStyle: 'dashed' }} />
       <Stack direction="row" justifyContent="flex-end" mb={2}>
-        <TextField size="small" placeholder="Pesquise..." value={q} onChange={(e) => setQ(e.target.value)} sx={{ width: 280, mr: 1 }} />
+        <TextField size="small" placeholder="Pesquise..." value={q} onChange={(e) => setQ(e.target.value)} sx={{ width: 280, flexShrink: 1, mr: 1 }} />
         <ButtonGroup variant="contained">
           <Button startIcon={<Description />} onClick={() => baixarCSV(`${tabela}.csv`, ['ID', ...cols.map((c) => c.t)], vis.map((r) => [r.id, ...cols.map((c) => fmt(c, r[c.k]))]))}>CSV</Button>
           <Button onClick={carregar}><Refresh /></Button>

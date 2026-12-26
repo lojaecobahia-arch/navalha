@@ -191,7 +191,7 @@ export default function VisaoDono() {
           <Typography variant="h4" fontWeight={800}>{saudacao}{user?.nome ? `, ${user.nome.split(' ')[0]}` : ''}</Typography>
           <Typography color="text.secondary">Como está o negócio em {d.mes_rotulo}: dia {d.dia} de {d.dias_mes}, comparado com o mês passado até o mesmo dia.</Typography>
         </Box>
-        <TextField select size="small" label="Unidade" value={filial} onChange={(e) => setFilial(Number(e.target.value))} sx={{ minWidth: 200 }}>
+        <TextField select size="small" label="Unidade" value={filial} onChange={(e) => setFilial(Number(e.target.value))} sx={{ minWidth: { md: 200 } }}>
           <MenuItem value={0}>Todas as unidades</MenuItem>
           {d.unidades_lista.map((u: any) => <MenuItem key={u.id} value={u.id}>{u.nome}</MenuItem>)}
         </TextField>

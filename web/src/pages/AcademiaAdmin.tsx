@@ -185,9 +185,9 @@ export function AcademiaEditarTrilha() {
   return (
     <Box>
       <Button startIcon={<ChevronLeft />} onClick={() => nav('/academia/gerenciar')} sx={{ mb: 1 }}>Gerenciar cursos</Button>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" mb={3}>
+      <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1.5} justifyContent="space-between" alignItems="center" mb={3}>
         <Stack direction="row" spacing={1.5} alignItems="center">
-          <Typography variant="h4" fontWeight={700}>{nova ? 'Nova trilha' : t.titulo}</Typography>
+          <Typography variant="h4" fontWeight={700} fontSize={{ xs: 24, sm: 34 }}>{nova ? 'Nova trilha' : t.titulo}</Typography>
           {!nova && <Chip label={t.publicada ? 'Publicada' : 'Rascunho'} sx={{ bgcolor: t.publicada ? '#DCFCE7' : '#FEF3C7', color: t.publicada ? '#166534' : '#92400E', fontWeight: 600 }} />}
         </Stack>
         <Stack direction="row" spacing={1}>
@@ -235,7 +235,7 @@ export function AcademiaEditarTrilha() {
           </Card>
 
           {!nova && (
-            <Card sx={{ p: 3 }}>
+            <Card sx={{ p: { xs: 2, sm: 3 } }}>
               <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2}>
                 <Box><Typography fontWeight={700} fontSize={19}>Aulas</Typography>
                   <Typography color="text.secondary" fontSize={14}>{t.aulas.length} aulas · {relogio(t.aulas.reduce((s: number, a: any) => s + a.duracao_seg, 0))}</Typography></Box>
@@ -243,11 +243,11 @@ export function AcademiaEditarTrilha() {
               </Stack>
               {!t.aulas.length && <Typography color="text.secondary" py={3} textAlign="center">Nenhuma aula. Clique em Nova aula e envie o vídeo.</Typography>}
               {t.aulas.map((a: any, i: number) => (
-                <Stack key={a.id} direction="row" spacing={2} alignItems="center" sx={{ py: 1.5, borderTop: '1px solid #F4F1EE' }}>
+                <Stack key={a.id} direction="row" flexWrap={{ xs: 'wrap', sm: 'nowrap' }} useFlexGap spacing={{ xs: 1, sm: 2 }} alignItems="center" sx={{ py: 1.5, borderTop: '1px solid #F4F1EE' }}>
                   <Stack><IconButton size="small" disabled={i === 0} onClick={() => mover(a, -1)}><ArrowUpward fontSize="small" /></IconButton>
                     <IconButton size="small" disabled={i === t.aulas.length - 1} onClick={() => mover(a, 1)}><ArrowDownward fontSize="small" /></IconButton></Stack>
                   <Box sx={{ width: 34, height: 34, borderRadius: 17, border: '1px solid #E0D6CC', display: 'grid', placeItems: 'center', color: 'text.secondary', flexShrink: 0 }}>{i + 1}</Box>
-                  <Box flex={1}>
+                  <Box flex="1 1 140px">
                     <Typography fontWeight={600}>{a.titulo}</Typography>
                     <Typography fontSize={13} color="text.secondary">{a.modulo} · {relogio(a.duracao_seg)}{a.material_url ? ' · com material' : ''}</Typography>
                   </Box>

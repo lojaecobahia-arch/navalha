@@ -194,14 +194,14 @@ export function NavalhaIA() {
               </Stack>
               <TextField fullWidth multiline minRows={2} label="Mensagem de boas-vindas" value={c.boas_vindas} onChange={(e) => setC({ ...c, boas_vindas: e.target.value })} />
               <Box>{acoes.map(([k, t]) => <FormControlLabel key={k} sx={{ display: 'flex' }} control={<Checkbox checked={!!c.acoes[k]} onChange={(e) => setC({ ...c, acoes: { ...c.acoes, [k]: e.target.checked } })} />} label={t} />)}</Box>
-              <Stack direction="row" spacing={2}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField fullWidth label="Link de avaliação no Google" placeholder="https://g.page/r/..." value={c.link_google} onChange={(e) => setC({ ...c, link_google: e.target.value })} />
-                <TextField label="Recuperar após (dias)" type="number" value={c.dias_recuperar} onChange={(e) => setC({ ...c, dias_recuperar: Number(e.target.value) })} sx={{ width: 200 }} />
+                <TextField label="Recuperar após (dias)" type="number" value={c.dias_recuperar} onChange={(e) => setC({ ...c, dias_recuperar: Number(e.target.value) })} sx={{ width: { xs: '100%', sm: 200 } }} />
               </Stack>
               <Divider />
               <Typography fontWeight={600}>Modelo local (opcional)</Typography>
               <Typography fontSize={13} color="text.secondary" mt={-1}>Sem modelo, a IA já entende dia, hora, profissional e serviço. Um modelo local (Ollama, rodando num computador seu) só ajuda com frases fora do comum. Nada é pago por mensagem, e a agenda continua sendo conferida pelo sistema.</Typography>
-              <Stack direction="row" spacing={2}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField fullWidth label="Endereço do Ollama" placeholder="http://192.168.0.10:11434" value={c.modelo_url || ''} onChange={(e) => setC({ ...c, modelo_url: e.target.value.trim() })} />
                 <TextField fullWidth label="Modelo" placeholder="qwen2.5:3b" value={c.modelo_nome || ''} onChange={(e) => setC({ ...c, modelo_nome: e.target.value.trim() })} />
               </Stack>

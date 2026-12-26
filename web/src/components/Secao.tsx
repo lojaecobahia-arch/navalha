@@ -5,14 +5,14 @@ import { Box, Card, Divider, Stack, Typography } from '@mui/material';
 export default function Secao({ titulo, sub, children, acoes }: { titulo: string; sub?: ReactNode; children: ReactNode; acoes?: ReactNode }) {
   return (
     <Card sx={{ mb: 3 }}>
-      <Stack direction="row" alignItems="baseline" spacing={1} sx={{ px: 4, py: 3 }}>
+      <Stack direction="row" alignItems="baseline" flexWrap="wrap" useFlexGap spacing={1} sx={{ px: { xs: 2, md: 4 }, py: { xs: 2, md: 3 } }}>
         <Typography variant="h6" fontWeight={500}>{titulo}</Typography>
         {sub && <Typography color="text.secondary">{sub}</Typography>}
         <Box flex={1} />
         {acoes}
       </Stack>
       <Divider />
-      <Box sx={{ p: 4 }}>{children}</Box>
+      <Box sx={{ p: { xs: 2, md: 4 } }}>{children}</Box>
     </Card>
   );
 }

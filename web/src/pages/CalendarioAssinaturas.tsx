@@ -75,8 +75,8 @@ export default function CalendarioAssinaturas() {
         </TextField>
       </Secao>
 
-      <Card sx={{ p: 3 }}>
-        <Stack direction="row" alignItems="center" mb={1.5}>
+      <Card sx={{ p: { xs: 2, md: 3 } }}>
+        <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap spacing={1} mb={1.5}>
           <Stack direction="row" spacing={1}>
             {btn('hoje', 'Hoje', () => { setBotao('hoje'); setRef({ ano: hoje.getFullYear(), mes: hoje.getMonth() + 1 }); })}
             {btn('ant', 'Anterior', () => mover(-1, 'ant'))}
@@ -86,7 +86,7 @@ export default function CalendarioAssinaturas() {
             {MESES[ref.mes - 1]} {ref.ano}
           </Typography>
         </Stack>
-        <Box sx={{ border: '1px solid #DDD', borderRadius: 0.5 }}>
+        <Box sx={{ overflowX: 'auto' }}><Box sx={{ border: '1px solid #DDD', borderRadius: 0.5, minWidth: 720 }}>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)' }}>
             {SEMANA.map((s, i) => <Box key={s} sx={{ textAlign: 'center', fontWeight: 700, fontSize: 14, py: 0.2, borderLeft: i ? '1px solid #DDD' : 0, borderBottom: '1px solid #DDD' }}>{s}</Box>)}
           </Box>
@@ -110,7 +110,7 @@ export default function CalendarioAssinaturas() {
               })}
             </Box>
           ))}
-        </Box>
+        </Box></Box>
         <Stack direction="row" spacing={3} mt={2} flexWrap="wrap" useFlexGap alignItems="center">
           {Object.entries(STATUS).filter(([k]) => k !== 'cancelada').map(([k, [t, c]]) => (
             <Stack key={k} direction="row" spacing={1} alignItems="center"><Box sx={{ width: 14, height: 14, borderRadius: 0.5, bgcolor: c }} /><Typography fontSize={14}>{t}</Typography></Stack>

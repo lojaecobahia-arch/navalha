@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Avatar, Box, Breadcrumbs, Button, Chip, Dialog, DialogContent, Divider, Collapse, IconButton, Link, List, ListItemButton, ListItemIcon, ListItemText, Menu, MenuItem,
-  Stack, Switch, Tooltip, Typography,
+  Avatar, Box, Breadcrumbs, Button, Chip, Dialog, DialogContent, Divider, Drawer, Collapse, IconButton, Link, List, ListItemButton, ListItemIcon, ListItemText, Menu, MenuItem,
+  Stack, Switch, Tooltip, Typography, useMediaQuery,
 } from '@mui/material';
 import KeyboardDoubleArrowLeft from '@mui/icons-material/KeyboardDoubleArrowLeft';
 import KeyboardDoubleArrowRight from '@mui/icons-material/KeyboardDoubleArrowRight';
@@ -20,6 +20,7 @@ import { api, dataBR, iniciais, sairDaConta, socket, toast } from '../api';
 import AccountCircleOutlined from '@mui/icons-material/AccountCircleOutlined';
 import ChevronRight from '@mui/icons-material/ChevronRight';
 import DarkModeOutlined from '@mui/icons-material/DarkModeOutlined';
+import MenuIcon from '@mui/icons-material/Menu';
 import Logout from '@mui/icons-material/Logout';
 import VerifiedUserOutlined from '@mui/icons-material/VerifiedUserOutlined';
 import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
@@ -177,7 +178,12 @@ function ItemUsuario({ icone, titulo, sub, fim, onClick }: { icone: ReactNode; t
 }
 
 export default function Layout({ children }: { children: ReactNode }) {
-  const curto = useAppSelector((s) => s.ui.sidebarRecolhida);
+  // No celular e no tablet o menu fica escondido e abre por cima da tela
+  const cel = useMediaQuery('(max-width:899.95px)');
+  const [menuCel, setMenuCel] = useState(false);
+  // Notebook pequeno: só os ícones; ao tocar, o menu inteiro abre por cima
+  const medio = useMediaQuery('(max-width:1199.95px)') && !cel;
+  const recolhido = useAppSelector((s) => s.ui.sidebarRecolhida) || medio;
   const user = useAppSelector((s) => s.auth.user);
   const dispatch = useAppDispatch();
   const nav = useNavigate();
@@ -205,7 +211,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const irPara = (p: string) => { setAnchor(null); nav(p); };
   const plano = usePlano();
   const trilha = pathname === '/' ? ['Visão do Dono'] : localizar(pathname);
-  const larg = curto ? 88 : LARG;
+  const larg = recolhido ? 88 : LARG;
   // Aplica o tema salvo pela barbearia (por exemplo, escolhido em outro computador).
   useEffect(() => {
     api.get('/empresa/aparencia').then((r) => {
@@ -217,66 +223,72 @@ export default function Layout({ children }: { children: ReactNode }) {
     }).catch(() => {});
   }, []);
 
+  const menu = (gaveta: boolean) => { const curto = recolhido && !gaveta; return (
+    <Box component="nav" onClick={(e) => { if ((e.target as Element).closest('a')) setMenuCel(false); else if (medio && !gaveta) setMenuCel(true); }} className="nao-inverter" sx={{ width: curto ? 88 : LARG, flexShrink: 0, bgcolor: MARCA.cafe, color: TXT, backgroundImage: 'radial-gradient(120% 60% at 0% 0%, rgba(var(--nv-destaque-rgb),.10), transparent 60%)', borderRight: '1px solid #000', ...(gaveta ? { height: '100%', maxWidth: '86vw' } : { position: 'fixed', top: 0, bottom: 0 }), display: 'flex', flexDirection: 'column', transition: 'width .2s' }}>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ px: 3, height: 90, borderBottom: '1px solid rgba(255,255,255,.07)' }}>
+        <Link component={RouterLink} to="/" underline="none" color="inherit"><Logo curto={curto} /></Link>
+        <IconButton onClick={(e) => { if (gaveta) { e.stopPropagation(); setMenuCel(false); } else if (!medio) dispatch(alternarSidebar()); }} aria-label={gaveta ? 'Fechar menu' : curto ? 'Abrir menu' : 'Recolher menu'} size="small" sx={{ color: TXT2 }}>
+          {curto ? <KeyboardDoubleArrowRight /> : <KeyboardDoubleArrowLeft />}
+        </IconButton>
+      </Stack>
+      <Box sx={{ flex: 1, overflowY: 'auto', py: 1.5, scrollbarWidth: 'thin', scrollbarColor: '#5A4A3A transparent' }}>
+        {!curto && (
+          <ListItemButton component={RouterLink} to="/marketing/indicacoes" sx={{ mx: 1.5, borderRadius: 1.5, mb: 1, border: '1px solid rgba(var(--nv-destaque-rgb),.25)', '&:hover': { bgcolor: 'rgba(var(--nv-destaque-rgb),.08)' } }}>
+            <Box sx={{ width: 40, height: 40, borderRadius: '50%', bgcolor: MARCA.latao, color: MARCA.cafe, display: 'grid', placeItems: 'center', mr: 1.5 }}>
+              <CardGiftcardOutlined fontSize="small" />
+            </Box>
+            <ListItemText primary="Indique e ganhe" secondary="Indique e ganhe créditos" slotProps={{ primary: { fontWeight: 700, color: '#F7EEDF' }, secondary: { color: TXT2 } }} />
+          </ListItemButton>
+        )}
+        {MENU.map((s) => {
+          const fechada = secoes[s.titulo];
+          return (
+            <Box key={s.titulo} sx={{ mb: 1 }}>
+              {!s.titulo && <Divider sx={{ mx: 2, mb: 1.5, borderColor: 'rgba(255,255,255,.08)' }} />}
+              {!curto && s.titulo && (
+                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ px: 3.5, py: 1.5, cursor: 'pointer' }}
+                  onClick={() => setSecoes({ ...secoes, [s.titulo]: !fechada })}>
+                  <Stack direction="row" alignItems="center" spacing={1}><Box sx={{ width: 14, height: 2, bgcolor: MARCA.latao }} /><Typography sx={{ fontSize: 11, fontWeight: 800, letterSpacing: 2.4, color: MARCA.latao, textTransform: 'uppercase' }}>{s.titulo}</Typography></Stack>
+                  {fechada ? <ExpandMore fontSize="small" sx={{ color: '#8C7F70' }} /> : <ExpandLess fontSize="small" sx={{ color: '#8C7F70' }} />}
+                </Stack>
+              )}
+              <Collapse in={!fechada || curto}>
+                <List disablePadding>{s.itens.filter((i) => !i.soCriador || plano?.criador).map((i) => <Item key={i.titulo} item={i} curto={curto} avisar={setAviso} />)}</List>
+              </Collapse>
+            </Box>
+          );
+        })}
+      </Box>
+      {!curto && (
+        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ m: 2, p: 1.5, borderRadius: 1.5, bgcolor: MARCA.cafe2, border: '1px solid rgba(var(--nv-destaque-rgb),.35)' }}>
+          <Stack direction="row" spacing={1} alignItems="center">
+            <WorkspacePremiumOutlined fontSize="small" sx={{ color: MARCA.latao }} />
+            <Typography fontWeight={700} sx={{ color: '#F7EEDF' }}>{plano?.criador && !verComoCliente() ? 'Criador' : nomePlano(plano)}</Typography>
+          </Stack>
+          <Link component={RouterLink} to={plano?.criador && !verComoCliente() ? '/plataforma' : '/empresa/meu-plano'} underline="none" fontWeight={700} sx={{ color: MARCA.latao }}>
+            {plano?.criador && !verComoCliente() ? 'Plataforma' : 'Ver planos'}</Link>
+        </Stack>
+      )}
+    </Box>
+  ); };
+
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh' }}>
-      <Box component="nav" className="nao-inverter" sx={{ width: larg, flexShrink: 0, bgcolor: MARCA.cafe, color: TXT, backgroundImage: 'radial-gradient(120% 60% at 0% 0%, rgba(var(--nv-destaque-rgb),.10), transparent 60%)', borderRight: '1px solid #000', position: 'fixed', top: 0, bottom: 0, display: 'flex', flexDirection: 'column', transition: 'width .2s' }}>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ px: 3, height: 90, borderBottom: '1px solid rgba(255,255,255,.07)' }}>
-          <Link component={RouterLink} to="/" underline="none" color="inherit"><Logo curto={curto} /></Link>
-          <IconButton onClick={() => dispatch(alternarSidebar())} size="small" sx={{ color: TXT2 }}>
-            {curto ? <KeyboardDoubleArrowRight /> : <KeyboardDoubleArrowLeft />}
-          </IconButton>
-        </Stack>
-        <Box sx={{ flex: 1, overflowY: 'auto', py: 1.5 }}>
-          {!curto && (
-            <ListItemButton component={RouterLink} to="/marketing/indicacoes" sx={{ mx: 1.5, borderRadius: 1.5, mb: 1, border: '1px solid rgba(var(--nv-destaque-rgb),.25)', '&:hover': { bgcolor: 'rgba(var(--nv-destaque-rgb),.08)' } }}>
-              <Box sx={{ width: 40, height: 40, borderRadius: '50%', bgcolor: MARCA.latao, color: MARCA.cafe, display: 'grid', placeItems: 'center', mr: 1.5 }}>
-                <CardGiftcardOutlined fontSize="small" />
-              </Box>
-              <ListItemText primary="Indique e ganhe" secondary="Indique e ganhe créditos" slotProps={{ primary: { fontWeight: 700, color: '#F7EEDF' }, secondary: { color: TXT2 } }} />
-            </ListItemButton>
-          )}
-          {MENU.map((s) => {
-            const fechada = secoes[s.titulo];
-            return (
-              <Box key={s.titulo} sx={{ mb: 1 }}>
-                {!s.titulo && <Divider sx={{ mx: 2, mb: 1.5, borderColor: 'rgba(255,255,255,.08)' }} />}
-                {!curto && s.titulo && (
-                  <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ px: 3.5, py: 1.5, cursor: 'pointer' }}
-                    onClick={() => setSecoes({ ...secoes, [s.titulo]: !fechada })}>
-                    <Stack direction="row" alignItems="center" spacing={1}><Box sx={{ width: 14, height: 2, bgcolor: MARCA.latao }} /><Typography sx={{ fontSize: 11, fontWeight: 800, letterSpacing: 2.4, color: MARCA.latao, textTransform: 'uppercase' }}>{s.titulo}</Typography></Stack>
-                    {fechada ? <ExpandMore fontSize="small" sx={{ color: '#8C7F70' }} /> : <ExpandLess fontSize="small" sx={{ color: '#8C7F70' }} />}
-                  </Stack>
-                )}
-                <Collapse in={!fechada || curto}>
-                  <List disablePadding>{s.itens.filter((i) => !i.soCriador || plano?.criador).map((i) => <Item key={i.titulo} item={i} curto={curto} avisar={setAviso} />)}</List>
-                </Collapse>
-              </Box>
-            );
-          })}
-        </Box>
-        {!curto && (
-          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ m: 2, p: 1.5, borderRadius: 1.5, bgcolor: MARCA.cafe2, border: '1px solid rgba(var(--nv-destaque-rgb),.35)' }}>
-            <Stack direction="row" spacing={1} alignItems="center">
-              <WorkspacePremiumOutlined fontSize="small" sx={{ color: MARCA.latao }} />
-              <Typography fontWeight={700} sx={{ color: '#F7EEDF' }}>{plano?.criador && !verComoCliente() ? 'Criador' : nomePlano(plano)}</Typography>
-            </Stack>
-            <Link component={RouterLink} to={plano?.criador && !verComoCliente() ? '/plataforma' : '/empresa/meu-plano'} underline="none" fontWeight={700} sx={{ color: MARCA.latao }}>
-              {plano?.criador && !verComoCliente() ? 'Plataforma' : 'Ver planos'}</Link>
-          </Stack>
-        )}
-      </Box>
+      {!cel && menu(false)}
+      {(cel || medio) && <Drawer open={menuCel} onClose={() => setMenuCel(false)}>{menu(true)}</Drawer>}
 
-      <Box sx={{ flex: 1, ml: `${larg}px`, minWidth: 0, transition: 'margin .2s' }}>
+      <Box sx={{ flex: 1, ml: cel ? 0 : `${larg}px`, minWidth: 0, transition: 'margin .2s' }}>
         <Stack direction="row" alignItems="center" justifyContent="space-between"
-          sx={{ height: 78, px: 4, bgcolor: 'rgba(255,253,249,.92)', backdropFilter: 'blur(6px)', borderBottom: `1px solid ${MARCA.borda}`, position: 'sticky', top: 0, zIndex: 10, '&::before': { content: '""', position: 'absolute', left: 0, right: 0, top: 0, height: 4, background: FAIXA_POSTE } }}>
-          <Breadcrumbs>
-            {trilha.map((t, i) => (
-              <Typography key={t} sx={{ fontSize: i === trilha.length - 1 ? 21 : 16, fontFamily: i === trilha.length - 1 ? MARCA.serif : undefined, fontWeight: i === trilha.length - 1 ? 700 : 500, color: i === trilha.length - 1 ? 'text.primary' : 'text.secondary' }}>{t}</Typography>
-            ))}
+          sx={{ height: { xs: 64, md: 78 }, px: { xs: 1.5, md: 4 }, bgcolor: 'rgba(255,253,249,.92)', backdropFilter: 'blur(6px)', borderBottom: `1px solid ${MARCA.borda}`, position: 'sticky', top: 0, zIndex: 10, '&::before': { content: '""', position: 'absolute', left: 0, right: 0, top: 0, height: 4, background: FAIXA_POSTE } }}>
+          {cel && <IconButton onClick={() => setMenuCel(true)} aria-label="Abrir menu" sx={{ color: 'text.primary', mr: 0.5 }}><MenuIcon /></IconButton>}
+          <Breadcrumbs sx={{ flex: 1, minWidth: 0 }}>
+            {(cel ? trilha.slice(-1) : trilha).map((t, i, l) => { const ultimo = i === l.length - 1; return (
+              <Typography key={t} sx={{ fontSize: ultimo ? { xs: 18, md: 21 } : 16, fontFamily: ultimo ? MARCA.serif : undefined, fontWeight: ultimo ? 700 : 500, color: ultimo ? 'text.primary' : 'text.secondary' }}>{t}</Typography>
+            ); })}
           </Breadcrumbs>
           <Stack direction="row" alignItems="center" spacing={1.5} sx={{ cursor: 'pointer' }} onClick={(e) => setAnchor(e.currentTarget)}>
             <Avatar className="nao-inverter" src={user?.foto || undefined} sx={{ bgcolor: MARCA.cafe, color: MARCA.latao, fontWeight: 800, border: `2px solid ${MARCA.latao}` }}>{iniciais(user?.nome || '?')}</Avatar>
-            <Typography fontWeight={600} fontSize={17}>{user?.nome}</Typography>
+            <Typography fontWeight={600} fontSize={17} display={{ xs: 'none', sm: 'block' }}>{user?.nome}</Typography>
             <ExpandMore />
           </Stack>
           <AvisoPlano titulo={aviso?.titulo || ''} aviso={aviso?.aviso || null} onClose={() => setAviso(null)} />
@@ -297,7 +309,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           </Menu>
         </Stack>
         {plano && !plano.criador && <AvisoPrazo empresa={plano.empresa} />}
-        <Box sx={{ p: 4, minHeight: 'calc(100vh - 78px)', display: 'flex', flexDirection: 'column' }}>
+        <Box sx={{ p: { xs: 2, md: 4 }, minHeight: { xs: 'calc(100vh - 64px)', md: 'calc(100vh - 78px)' }, display: 'flex', flexDirection: 'column' }}>
           <Box flex={1}>{children}</Box>
           <Typography sx={{ mt: 6, pt: 2, borderTop: `1px dashed ${MARCA.borda}`, color: 'text.secondary', fontSize: 14 }}>© {new Date().getFullYear()} Navalha | Versão {__VERSAO__}</Typography>
         </Box>

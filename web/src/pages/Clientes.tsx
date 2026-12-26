@@ -196,8 +196,8 @@ export function ClientesBloqueados() {
 /** Tabela vazia com "Nenhum registro encontrado!" como no painel de referência. */
 function VazioTabela({ colunas }: { colunas: string[] }) {
   return (
-    <Box sx={{ border: '1px solid #F3EFEB', borderRadius: 1.5 }}>
-      <Stack direction="row" sx={{ bgcolor: '#fff', borderBottom: '1px solid #F3EFEB' }}>
+    <Box sx={{ border: '1px solid #F3EFEB', borderRadius: 1.5, overflowX: 'auto' }}>
+      <Stack direction="row" sx={{ bgcolor: '#fff', minWidth: 110 * colunas.length, borderBottom: '1px solid #F3EFEB' }}>
         {colunas.map((c) => <Typography key={c} sx={{ flex: 1, fontWeight: 600, px: 2, py: 3 }}>{c}</Typography>)}
       </Stack>
       <Typography sx={{ fontSize: 22, fontWeight: 500, px: 2, py: 3 }}>Nenhum registro encontrado!</Typography>

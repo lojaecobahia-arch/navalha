@@ -300,7 +300,7 @@ function RegistrarUso({ cupom, onClose }: { cupom: any; onClose: () => void }) {
   };
   return (
     <Box sx={{ position: 'fixed', inset: 0, bgcolor: 'rgba(0,0,0,.4)', zIndex: 1300, display: 'grid', placeItems: 'center' }} onClick={onClose}>
-      <Card sx={{ p: 3.5, width: 460 }} onClick={(e) => e.stopPropagation()}>
+      <Card sx={{ p: 3.5, width: 460, maxWidth: 'calc(100vw - 24px)' }} onClick={(e) => e.stopPropagation()}>
         <Typography variant="h6" fontWeight={600}>Registrar uso do cupom {cupom.codigo}</Typography>
         <Typography color="text.secondary" mb={2}>{cupom.nome} · {cupom.pct}% de desconto. Só assinantes com assinatura ativa podem usar.</Typography>
         <TextField select fullWidth label="Cliente" value={cli} onChange={(e) => setCli(e.target.value)}>

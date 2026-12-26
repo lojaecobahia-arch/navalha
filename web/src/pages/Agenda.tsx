@@ -184,8 +184,8 @@ export default function Agenda() {
   return (
     <Box>
       <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={2} mb={3}>
-        <Stack direction="row" alignItems="center" spacing={1.5}>
-          <Typography variant="h4" fontSize={32}>
+        <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap spacing={{ xs: 0.75, sm: 1.5 }}>
+          <Typography variant="h4" fontSize={{ xs: 22, sm: 32 }}>
             {m.format('dddd').replace(/^./, (x) => x.toUpperCase())}, <Box component="span" color="primary.main">{m.format('D MMM.').replace(/^(\d+ )(.)/, (_, a, b) => a + b.toUpperCase())}</Box> {m.format('YYYY')}
           </Typography>
           <Box sx={{ position: 'relative' }}>
@@ -196,7 +196,7 @@ export default function Agenda() {
           <IconButton sx={{ border: '1px solid #EBE6E1', borderRadius: 2 }} size="small" onClick={() => setData(m.clone().add(1, 'day').format('YYYY-MM-DD'))}><ChevronRight fontSize="small" /></IconButton>
           {data !== moment().format('YYYY-MM-DD') && <Button size="small" onClick={() => setData(moment().format('YYYY-MM-DD'))}>Hoje</Button>}
         </Stack>
-        <Stack direction="row" spacing={1.5}>
+        <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1.5}>
           <Button variant="outlined" color="inherit" startIcon={<Tv />} onClick={telaCheia}>Modo TV</Button>
           <Button variant="outlined" color="inherit" startIcon={<ReceiptLong />} onClick={() => setComanda(true)}>Nova comanda</Button>
           <Button variant="contained" startIcon={<Add />} onClick={() => setNovo({})}>Novo agendamento</Button>

@@ -31,10 +31,10 @@ const ABAS: [string, string | null, Aviso | null][] = [
 
 function Painel({ icone, titulo, sub, acoes, children }: { icone: ReactNode; titulo: ReactNode; sub: string; acoes?: ReactNode; children: ReactNode }) {
   return (
-    <Card sx={{ p: 3.5, height: '100%' }}>
-      <Stack direction="row" spacing={2} alignItems="flex-start" mb={2.5}>
+    <Card sx={{ p: { xs: 2, sm: 3.5 }, height: '100%' }}>
+      <Stack direction="row" flexWrap="wrap" useFlexGap spacing={2} alignItems="flex-start" mb={2.5}>
         <Box sx={{ width: 48, height: 48, borderRadius: 2.5, bgcolor: 'var(--nv-primaria-claro)', color: 'primary.main', display: 'grid', placeItems: 'center', flexShrink: 0 }}>{icone}</Box>
-        <Box flex={1}><Typography fontWeight={700} fontSize={18}>{titulo}</Typography><Typography color="text.secondary" fontSize={14}>{sub}</Typography></Box>
+        <Box flex="1 1 200px"><Typography fontWeight={700} fontSize={18}>{titulo}</Typography><Typography color="text.secondary" fontSize={14}>{sub}</Typography></Box>
         {acoes}
       </Stack>
       {children}
@@ -91,8 +91,8 @@ export default function Termometro() {
         ))}
       </Tabs>
 
-      <Card className="nao-inverter" sx={{ p: 4, mb: 3, bgcolor: '#251E16', color: '#fff' }}>
-        <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2}>
+      <Card className="nao-inverter" sx={{ p: { xs: 2, sm: 4 }, mb: 3, bgcolor: '#251E16', color: '#fff' }}>
+        <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" useFlexGap spacing={1} mb={2}>
           <Typography sx={{ fontSize: 13, fontWeight: 700, letterSpacing: 1.5, color: 'var(--nv-primaria-media)', textTransform: 'uppercase' }}>Fechamento de {d.rotulo}</Typography>
           <Chip label={`mês fechado · ${pares} pares`} variant="outlined" sx={{ color: '#fff', borderColor: '#553F29' }} />
         </Stack>
@@ -182,7 +182,7 @@ export default function Termometro() {
             </Stack>
             <Grid container spacing={1} alignItems="flex-end">
               {ESTAGIOS.map((e, i) => (
-                <Grid key={e} size={3}>
+                <Grid key={e} size={{ xs: 6, sm: 3 }}>
                   <Box sx={{ height: 40 + i * 12, borderRadius: 1.5, display: 'grid', placeItems: 'center', bgcolor: i < estagio ? '#F3EEE8' : i === estagio ? 'var(--nv-primaria)' : '#F7F4F0', color: i === estagio ? '#fff' : 'primary.main', fontWeight: 700 }}>
                     {i < estagio ? <Check fontSize="small" /> : i === estagio ? d.nota : ''}
                   </Box>

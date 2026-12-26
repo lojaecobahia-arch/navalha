@@ -88,16 +88,16 @@ export default function Indicacoes() {
               </Box>
             </Grid>
             <Grid size={{ xs: 6, md: 3 }}>
-              <Card sx={{ p: 3, height: '100%' }}>
+              <Card sx={{ p: { xs: 1.5, sm: 3 }, height: '100%' }}>
                 <Typography color="text.secondary" fontSize={14}>A liberar</Typography>
-                <Typography variant="h5" my={0.5}>{brl(d.a_liberar)}</Typography>
+                <Typography variant="h5" fontSize={{ xs: 18, sm: 24 }} my={0.5}>{brl(d.a_liberar)}</Typography>
                 <Typography color="text.secondary" fontSize={13}>Indicados que já assinaram e estão no prazo de {d.regras.carencia_dias} dias.</Typography>
               </Card>
             </Grid>
             <Grid size={{ xs: 6, md: 3 }}>
-              <Card sx={{ p: 3, height: '100%' }}>
+              <Card sx={{ p: { xs: 1.5, sm: 3 }, height: '100%' }}>
                 <Typography color="text.secondary" fontSize={14}>Já ganhou</Typography>
-                <Typography variant="h5" my={0.5}>{brl(d.total_ganho)}</Typography>
+                <Typography variant="h5" fontSize={{ xs: 18, sm: 24 }} my={0.5}>{brl(d.total_ganho)}</Typography>
                 <Typography color="text.secondary" fontSize={13}>Soma dos créditos liberados desde o começo.</Typography>
               </Card>
             </Grid>

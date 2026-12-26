@@ -156,7 +156,7 @@ export default function ContasFin({ tipo }: { tipo: 'pagar' | 'receber' }) {
           <Button variant="contained" size="large" startIcon={<AttachMoney />} onClick={() => nav('/financeiro/criar-receita')}
             sx={{ bgcolor: COR.verde, '&:hover': { bgcolor: COR.verdeEsc }, py: 1.3, px: 2.5, fontSize: 17 }}>Adicionar conta a receber</Button>
         </Stack>
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: 'repeat(4, 1fr)' }, gap: 4.5 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: 'repeat(3, 1fr)', xl: 'repeat(4, 1fr)' }, gap: 4.5 }}>
           {pagar ? (
             <>
               <CardTotal titulo="Vencido" valor={brl(t.vencido || 0)} />

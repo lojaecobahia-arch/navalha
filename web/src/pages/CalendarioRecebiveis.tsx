@@ -40,7 +40,7 @@ export default function CalendarioRecebiveis() {
 
   return (
     <Box>
-      <Stack direction="row" alignItems="flex-start" justifyContent="space-between" sx={{ mt: 2, mb: 3 }}>
+      <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1} alignItems="flex-start" justifyContent="space-between" sx={{ mt: 2, mb: 3 }}>
         <Box>
           <Typography sx={{ fontFamily: 'Fraunces, Georgia, serif', fontSize: 34, fontWeight: 500 }}>Liquidações</Typography>
           <Typography color="text.secondary" fontSize={14}>Gerencie suas transações e acompanhe seu fluxo de caixa</Typography>
@@ -55,7 +55,7 @@ export default function CalendarioRecebiveis() {
       {!dados ? (
         <Box sx={{ display: 'grid', placeItems: 'center', height: 380 }}><CircularProgress /></Box>
       ) : (
-        <Card sx={{ borderRadius: 4, overflow: 'hidden', boxShadow: '0 2px 10px rgba(16,24,40,.08)' }}>
+        <Card sx={{ borderRadius: 4, overflowX: 'auto', '& > div': { minWidth: 720 }, boxShadow: '0 2px 10px rgba(16,24,40,.08)' }}>
           <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)' }}>
             {SEMANA.map((s, i) => <Box key={s} sx={{ textAlign: 'center', py: 1.6, color: 'text.secondary', fontSize: 17, borderLeft: i ? '1px solid #F0ECE7' : 0, borderBottom: '1px solid #F0ECE7' }}>{s}</Box>)}
           </Box>

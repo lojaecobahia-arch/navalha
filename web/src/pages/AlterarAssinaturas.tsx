@@ -66,14 +66,14 @@ export default function AlterarAssinaturas() {
             {planos.map((p) => <MenuItem key={p.id} value={p.id}>{p.nome}</MenuItem>)}
           </TextField>
           <TextField sx={{ flex: '1 1 220px' }} type="date" label="Planos iniciados até" value={filtro.ate} onChange={(e) => setFiltro({ ...filtro, ate: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
-          <Button variant="contained" color="success" size="large" startIcon={<CheckBox />} onClick={filtrar} sx={{ minWidth: 200, py: 1.8 }}>Filtrar</Button>
+          <Button variant="contained" color="success" size="large" startIcon={<CheckBox />} onClick={filtrar} sx={{ minWidth: { xs: '100%', sm: 200 }, py: 1.8 }}>Filtrar</Button>
         </Stack>
       </Secao>
 
       <Secao titulo="Alterar valor">
         <Stack direction="row" flexWrap="wrap" useFlexGap gap={3} alignItems="center">
           <TextField sx={{ flex: '1 1 220px' }} label="Valor *" value={valor.txt} onChange={(e) => setValor(mascara(e.target.value))} />
-          <Button variant="contained" size="large" startIcon={<CheckBox />} disabled={!sel.size || valor.n <= 0} sx={{ minWidth: 280, py: 1.8 }}
+          <Button variant="contained" size="large" startIcon={<CheckBox />} disabled={!sel.size || valor.n <= 0} sx={{ minWidth: { xs: '100%', sm: 280 }, py: 1.8 }}
             onClick={() => aplicar({ valor: valor.n, apenasProximaFatura: proxima }, `Novo valor ${valor.txt}${proxima ? ' (somente na próxima fatura)' : ''}.`)}>
             Alterar valor das assinaturas
           </Button>
@@ -86,7 +86,7 @@ export default function AlterarAssinaturas() {
           <TextField sx={{ flex: '1 1 220px' }} label="Dia de cobrança *" placeholder="Insira um número entre 1 e 28" value={dia}
             onChange={(e) => setDia(e.target.value.replace(/\D/g, '').slice(0, 2))}
             error={!!dia && (Number(dia) < 1 || Number(dia) > 28)} helperText={dia && (Number(dia) < 1 || Number(dia) > 28) ? 'Use um dia entre 1 e 28' : ' '} />
-          <Button variant="contained" size="large" startIcon={<CheckBox />} disabled={!sel.size || !dia || Number(dia) < 1 || Number(dia) > 28} sx={{ minWidth: 340, py: 1.8, mb: 2.5 }}
+          <Button variant="contained" size="large" startIcon={<CheckBox />} disabled={!sel.size || !dia || Number(dia) < 1 || Number(dia) > 28} sx={{ minWidth: { xs: '100%', sm: 340 }, py: 1.8, mb: 2.5 }}
             onClick={() => aplicar({ diaCobranca: Number(dia) }, `Novo dia de cobrança: ${dia}.`)}>
             Alterar dia de cobrança das assinaturas
           </Button>

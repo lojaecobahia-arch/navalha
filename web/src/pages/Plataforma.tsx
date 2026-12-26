@@ -19,7 +19,7 @@ const PLANO: Record<string, string> = { start: 'Start', essential: 'Essential', 
 const VAZIA = { nome: '', razao: '', cnpj: '', responsavel: '', email: '', telefone: '', cidade: '', plano: 'start', ciclo: 'mensal', status: 'ativa', assinantes: 0, cartao: '', observacao: '' };
 
 function Kpi({ t, v, s }: { t: string; v: string; s?: string }) {
-  return <Card sx={{ p: 2.5, height: '100%' }}><Typography fontSize={13} color="text.secondary" fontWeight={600}>{t}</Typography><Typography fontSize={28} fontWeight={800}>{v}</Typography>{s && <Typography fontSize={13} color="text.secondary">{s}</Typography>}</Card>;
+  return <Card sx={{ p: { xs: 1.5, sm: 2.5 }, height: '100%' }}><Typography fontSize={13} color="text.secondary" fontWeight={600}>{t}</Typography><Typography fontSize={{ xs: 20, sm: 28 }} fontWeight={800}>{v}</Typography>{s && <Typography fontSize={13} color="text.secondary">{s}</Typography>}</Card>;
 }
 
 function FormEmpresa({ inicial, onClose, onSalvo }: { inicial: any; onClose: () => void; onSalvo: (id?: number) => void }) {
@@ -152,8 +152,8 @@ export function PlataformaPainel() {
         <Card sx={{ p: 3, mb: 3 }}>
           <Typography fontWeight={700} fontSize={18} mb={1.5}>Pedidos esperando você</Typography>
           {r.solicitacoes.map((s: any) => (
-            <Stack key={s.id} direction="row" alignItems="center" spacing={2} sx={{ py: 1.2, borderBottom: '1px solid #F4F1EE' }}>
-              <Box flex={1}><Typography fontWeight={600}>{s.empresa}</Typography>
+            <Stack key={s.id} direction="row" flexWrap="wrap" useFlexGap alignItems="center" spacing={2} sx={{ py: 1.2, borderBottom: '1px solid #F4F1EE' }}>
+              <Box flex="1 1 220px"><Typography fontWeight={600}>{s.empresa}</Typography>
                 <Typography color="text.secondary" fontSize={14}>{s.tipo === 'plano' ? `Quer o plano ${PLANO[s.plano]} (${s.ciclo})` : `Quer o add-on ${s.addon}`} · {dataBR(s.criado_em.slice(0, 10))}{s.valor && ` · Pix de ${brl(s.valor)} · ${s.avisou_em ? 'avisou que pagou' : 'ainda não avisou'}`}</Typography></Box>
               <Button color="error" onClick={() => resolver(s, false)}>Recusar</Button>
               <Button variant="contained" onClick={() => resolver(s, true)}>{s.valor ? 'Recebi' : 'Aprovar e cobrar'}</Button>
@@ -171,9 +171,9 @@ export function PlataformaPainel() {
       </Card>
       <IndicacoesRecebidas />
       <Card sx={{ p: 3 }}>
-        <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2}>
+        <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1.5} justifyContent="space-between" alignItems="center" mb={2}>
           <Typography fontWeight={700} fontSize={18}>Barbearias clientes</Typography>
-          <Stack direction="row" spacing={1.5}>
+          <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1.5}>
             <TextField size="small" placeholder="Pesquise..." value={busca} onChange={(e) => setBusca(e.target.value)} />
             <Button variant="contained" startIcon={<Add />} onClick={() => setNova(true)}>Nova barbearia</Button>
           </Stack>

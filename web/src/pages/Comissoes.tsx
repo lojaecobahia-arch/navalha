@@ -62,7 +62,7 @@ export default function Comissoes() {
     <Box>
       <Typography fontSize={30} fontWeight={700} fontFamily="Fraunces, Georgia, serif">Comissões</Typography>
       <Typography color="text.secondary" fontSize={14}>Gere o fechamento do período, confira, envie ao app e acompanhe o pagamento.</Typography>
-      <Tabs value={aba} onChange={(_, v) => setSp(v === 'fechamento' ? {} : { aba: v })} sx={{ my: 2, minHeight: 40, position: 'sticky', top: 78, zIndex: 9, bgcolor: 'background.default', borderBottom: '1px solid #E8E2DA', '& .MuiTab-root': { textTransform: 'none', minHeight: 40, fontSize: 13 } }}>
+      <Tabs value={aba} onChange={(_, v) => setSp(v === 'fechamento' ? {} : { aba: v })} sx={{ my: 2, minHeight: 40, position: 'sticky', top: { xs: 64, md: 78 }, zIndex: 9, bgcolor: 'background.default', borderBottom: '1px solid #E8E2DA', '& .MuiTab-root': { textTransform: 'none', minHeight: 40, fontSize: 13 } }}>
         <Tab value="fechamento" label="Fechamento" />
         <Tab value="ranking" label="Ranking" />
         <Tab value="parametrizacao" label="Parametrização" />
@@ -443,7 +443,7 @@ function Parametrizacao() {
                 <TableCell sx={{ fontWeight: 600, textTransform: 'uppercase', fontSize: 13 }}>{f.nome}</TableCell>
                 {TIPOS.map(([k]) => (
                   <TableCell key={k}>
-                    <TextField select fullWidth size="small" value={conta(f.id, k)} onChange={(e) => setConta(f.id, k, e.target.value)}
+                    <TextField select fullWidth size="small" sx={{ minWidth: 130 }} value={conta(f.id, k)} onChange={(e) => setConta(f.id, k, e.target.value)}
                       slotProps={{ select: { displayEmpty: true } }}>
                       <MenuItem value="">Sem conta</MenuItem>
                       {dados.contas.map((c: any) => <MenuItem key={c.id} value={c.id}>{c.nome}</MenuItem>)}
@@ -454,7 +454,7 @@ function Parametrizacao() {
             ))}
           </TableBody>
         </Table>
-        <Stack direction="row" spacing={2} alignItems="center" mt={1.5}>
+        <Stack direction="row" flexWrap="wrap" useFlexGap spacing={2} alignItems="center" mt={1.5}>
           <Link component={RouterLink} to="/financeiro/contas-bancarias" fontSize={13}>Cadastrar conta bancária</Link>
           {semConta > 0 && <Typography fontSize={12} color="text.secondary">{semConta} combinações sem conta: a conta a pagar sai sem conta definida.</Typography>}
         </Stack>

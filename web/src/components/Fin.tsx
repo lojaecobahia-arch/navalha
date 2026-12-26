@@ -49,9 +49,9 @@ export function Nada() {
 /** Cartão de total ("Vencido R$ 0,00"). */
 export function CardTotal({ titulo, valor }: { titulo: string; valor: string }) {
   return (
-    <Card sx={{ p: 4, minHeight: 180, boxShadow: '0 4px 14px rgba(82,63,105,.08)', borderBottom: '3px solid #F2ECE5' }}>
+    <Card sx={{ p: { xs: 2.5, sm: 4, lg: 3, xl: 4 }, minHeight: { xs: 0, sm: 180 }, boxShadow: '0 4px 14px rgba(82,63,105,.08)', borderBottom: '3px solid #F2ECE5' }}>
       <Typography sx={{ color: COR.texto, fontSize: 19, fontFamily: 'Fraunces, Georgia, serif' }}>{titulo}</Typography>
-      <Typography sx={{ color: COR.texto, fontSize: 32, fontWeight: 700, fontFamily: 'Fraunces, Georgia, serif', mt: 0.5 }}>{valor}</Typography>
+      <Typography sx={{ color: COR.texto, fontSize: { xs: 28, lg: 26, xl: 32 }, fontWeight: 700, fontFamily: 'Fraunces, Georgia, serif', mt: 0.5 }}>{valor}</Typography>
     </Card>
   );
 }
@@ -93,7 +93,7 @@ export function TabelaRegistros<T extends { id: number | string }>({ colunas, li
     <Box>
       {busca && (
         <Stack direction="row" justifyContent="flex-end" mb={3}>
-          <TextField size="small" placeholder="Pesquise..." value={q} onChange={(e) => { setQ(e.target.value); setPagina(1); }} sx={{ width: 275, mr: 0.5 }} />
+          <TextField size="small" placeholder="Pesquise..." value={q} onChange={(e) => { setQ(e.target.value); setPagina(1); }} sx={{ width: 275, flexShrink: 1, mr: 0.5 }} />
           <ButtonGroup variant="contained" sx={{ '& .MuiButton-root': { bgcolor: COR.azul } }}>
             <Button startIcon={<Description />} onClick={() => baixarCSV(nomeCsv, colunas.map((c) => c.titulo), filtradas.map((l) => colunas.map((c) => c.valor(l))))}>CSV</Button>
             <Button onClick={carregar} aria-label="Atualizar"><Refresh /></Button>
@@ -142,8 +142,8 @@ export function TabelaRegistros<T extends { id: number | string }>({ colunas, li
 /** Rodapé dos formulários: Voltar (rosa) e Enviar (verde). */
 export function RodapeForm({ voltar, enviando, textoEnviar = 'Enviar', onEnviar }: { voltar: () => void; enviando?: boolean; textoEnviar?: string; onEnviar?: () => void }) {
   return (
-    <Card sx={{ p: 3.5 }}>
-      <Stack direction="row" justifyContent="space-between">
+    <Card sx={{ p: { xs: 2, md: 3.5 } }}>
+      <Stack direction="row" justifyContent="space-between" spacing={1}>
         <Button variant="contained" size="large" startIcon={<ArrowBack />} onClick={voltar}
           sx={{ bgcolor: COR.rosa, '&:hover': { bgcolor: COR.rosaEsc }, px: 3, py: 1.3, fontSize: 17 }}>Voltar</Button>
         <Button variant="contained" size="large" type={onEnviar ? 'button' : 'submit'} onClick={onEnviar} startIcon={<CheckBox />} disabled={enviando}

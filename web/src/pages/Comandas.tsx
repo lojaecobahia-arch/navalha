@@ -232,7 +232,7 @@ export default function Comandas() {
     <Box>
       <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={2} mb={3}>
         <Typography variant="h5">Comandas</Typography>
-        <Stack direction="row" spacing={1.5} alignItems="center">
+        <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1.5} alignItems="center">
           <ToggleButtonGroup size="small" exclusive value={status} onChange={(_, v) => v !== null && setStatus(v)} sx={{ bgcolor: '#fff' }}>
             <ToggleButton value="aberta">Abertas</ToggleButton>
             <ToggleButton value="fechada">Fechadas</ToggleButton>

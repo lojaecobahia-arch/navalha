@@ -34,17 +34,17 @@ function Cabeca({ titulo, sub, acoes }: { titulo: string; sub: string; acoes?: R
 }
 function Kpi({ t, v, s, cor }: { t: string; v: ReactNode; s?: ReactNode; cor?: string }) {
   return (
-    <Card sx={{ p: 2.5, height: '100%' }}>
+    <Card sx={{ p: { xs: 1.5, sm: 2.5 }, height: '100%' }}>
       <Typography fontSize={13} fontWeight={600} color="text.secondary">{t}</Typography>
-      <Typography fontSize={28} fontWeight={800} color={cor}>{v}</Typography>
+      <Typography fontSize={{ xs: 18, sm: 28 }} fontWeight={800} color={cor}>{v}</Typography>
       {s && <Typography fontSize={13} color="text.secondary">{s}</Typography>}
     </Card>
   );
 }
 function Painel({ titulo, sub, children, acoes }: { titulo: string; sub?: string; children: ReactNode; acoes?: ReactNode }) {
   return (
-    <Card sx={{ p: 3, mb: 3 }}>
-      <Stack direction="row" justifyContent="space-between" alignItems="flex-start" mb={2}>
+    <Card sx={{ p: { xs: 2, sm: 3 }, mb: 3 }}>
+      <Stack direction="row" justifyContent="space-between" alignItems="flex-start" flexWrap="wrap" useFlexGap spacing={1} mb={2}>
         <Box><Typography fontWeight={700} fontSize={18}>{titulo}</Typography>{sub && <Typography color="text.secondary" fontSize={14}>{sub}</Typography>}</Box>{acoes}
       </Stack>
       {children}
@@ -57,13 +57,13 @@ function Barra({ v, max, cor = COR.azul, h = 10 }: { v: number; max: number; cor
 function Colunas({ dados, alvo, rot }: { dados: { r: string; v: number; apagado?: boolean }[]; alvo?: number; rot?: (v: number) => string }) {
   const max = Math.max(...dados.map((d) => d.v), alvo || 0, 1);
   return (
-    <Box sx={{ position: 'relative', height: 180, display: 'flex', alignItems: 'flex-end', gap: 0.5, pt: 2 }}>
+    <Box sx={{ position: 'relative', height: 180, display: 'flex', alignItems: 'flex-end', gap: { xs: '2px', sm: 0.5 }, pt: 2 }}>
       {alvo ? <Box sx={{ position: 'absolute', left: 0, right: 0, bottom: `${alvo / max * 150 + 22}px`, borderTop: `2px dashed ${COR.rosa}` }} /> : null}
       {dados.map((d) => (
         <Tooltip key={d.r} title={`${d.r}: ${rot ? rot(d.v) : d.v}`}>
-          <Box flex={1} textAlign="center">
+          <Box flex={1} minWidth={0} textAlign="center">
             <Box sx={{ height: `${d.v / max * 150}px`, minHeight: d.v ? 3 : 0, bgcolor: d.apagado ? '#E7E1DA' : COR.azul, borderRadius: '4px 4px 0 0' }} />
-            <Typography fontSize={10} color="text.secondary" mt={0.3}>{d.r}</Typography>
+            <Typography fontSize={{ xs: dados.length > 15 ? 7 : 10, sm: 10 }} color="text.secondary" mt={0.3}>{d.r}</Typography>
           </Box>
         </Tooltip>
       ))}
@@ -242,8 +242,8 @@ export function Reajuste() {
         </Stack>
       </Painel>
       <Painel titulo="Desconto real de cada plano e simulador de reajuste" sub="Digite o preço novo. Quem aumenta perde uma parte dos assinantes, conforme o cancelamento esperado.">
-        <Stack direction="row" spacing={2} alignItems="center" mb={2} maxWidth={500}>
-          <Typography fontSize={14} whiteSpace="nowrap">Cancelamento esperado nos planos reajustados: <b>{churn}%</b></Typography>
+        <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" useFlexGap mb={2} maxWidth={500}>
+          <Typography fontSize={14} whiteSpace={{ md: 'nowrap' }}>Cancelamento esperado nos planos reajustados: <b>{churn}%</b></Typography>
           <Slider value={churn} min={0} max={30} onChange={(_, v) => setChurn(v as number)} />
         </Stack>
         <Table size="small">
@@ -323,9 +323,9 @@ export function Metas() {
                   <Typography fontSize={24} fontWeight={800} mt={1}>{brl(q.feito)} <Typography component="span" color="text.secondary">de {brl(q.meta)}</Typography></Typography>
                   <Barra v={q.feito} max={q.meta} cor={q.pct >= 100 ? COR.verde : COR.azul} />
                   <Grid container spacing={1} mt={1.5}>
-                    <Grid size={4}><Typography fontSize={12} color="text.secondary">Quanto precisa por dia</Typography><Typography fontWeight={700}>{q.restantes ? brl(q.por_dia) : '—'}</Typography></Grid>
-                    <Grid size={4}><Typography fontSize={12} color="text.secondary">Dias restantes</Typography><Typography fontWeight={700}>{q.restantes}</Typography></Grid>
-                    <Grid size={4}><Typography fontSize={12} color="text.secondary">Fechamento previsto</Typography><Typography fontWeight={700} color={q.previsto >= q.meta ? COR.verde : COR.laranja}>{brl(q.previsto)}</Typography></Grid>
+                    <Grid size={{ xs: 6, sm: 4 }}><Typography fontSize={12} color="text.secondary">Quanto precisa por dia</Typography><Typography fontWeight={700}>{q.restantes ? brl(q.por_dia) : '—'}</Typography></Grid>
+                    <Grid size={{ xs: 6, sm: 4 }}><Typography fontSize={12} color="text.secondary">Dias restantes</Typography><Typography fontWeight={700}>{q.restantes}</Typography></Grid>
+                    <Grid size={{ xs: 6, sm: 4 }}><Typography fontSize={12} color="text.secondary">Fechamento previsto</Typography><Typography fontWeight={700} color={q.previsto >= q.meta ? COR.verde : COR.laranja}>{brl(q.previsto)}</Typography></Grid>
                   </Grid>
                   <Typography fontSize={13} fontWeight={600} mt={2} mb={0.5}>Reta final (dia a dia)</Typography>
                   {q.reta_final.map((x: any) => (
@@ -381,9 +381,9 @@ export function Carreira() {
         <Grid container spacing={2} mb={3}>
           {d.niveis.map((n: any, i: number) => (
             <Grid key={n.nome} size={{ xs: 6, md: 12 / Math.min(4, d.niveis.length) }}>
-              <Card sx={{ p: 2.5, borderTop: `4px solid ${[COR.lilas, COR.azul, COR.verde, COR.laranja, COR.rosa][i % 5]}` }}>
+              <Card sx={{ p: { xs: 1.5, sm: 2.5 }, borderTop: `4px solid ${[COR.lilas, COR.azul, COR.verde, COR.laranja, COR.rosa][i % 5]}` }}>
                 <Typography fontWeight={800} fontSize={20}>{n.nome}</Typography>
-                <Typography color="text.secondary">a partir de {n.min} atendimentos/mês</Typography>
+                <Typography color="text.secondary" fontSize={{ xs: 13, sm: 16 }}>a partir de {n.min} atend./mês</Typography>
                 <Typography fontWeight={700} fontSize={22} mt={1}>{n.comissao}% <Typography component="span" color="text.secondary" fontSize={14}>de comissão</Typography></Typography>
                 <Typography fontSize={13} color="text.secondary">{d.equipe.filter((p: any) => p.nivel === n.nome).length} profissionais</Typography>
               </Card>
@@ -449,11 +449,11 @@ export function Indicadores() {
       </Grid>
       <Painel titulo="Faturamento por profissional">
         {d.profissionais.map((p: any) => (
-          <Stack key={p.id} direction="row" spacing={2} alignItems="center" mb={1.2}>
-            <Typography width={180} fontWeight={600} noWrap>{p.nome}</Typography>
+          <Stack key={p.id} direction="row" flexWrap={{ xs: 'wrap', md: 'nowrap' }} useFlexGap spacing={{ xs: 1, md: 2 }} alignItems="center" mb={1.2}>
+            <Typography width={{ xs: '100%', md: 180 }} fontWeight={600} noWrap>{p.nome}</Typography>
             <Box flex={1}><Barra v={p.faturamento} max={maxFat} cor={p.cor || COR.azul} h={12} /></Box>
             <Typography width={110} textAlign="right" fontWeight={700}>{brl(p.faturamento)}</Typography>
-            <Typography width={190} fontSize={13} color="text.secondary">{p.atendimentos} atend. · ticket {brl(p.ticket)}</Typography>
+            <Typography width={{ xs: '100%', md: 190 }} fontSize={13} color="text.secondary">{p.atendimentos} atend. · ticket {brl(p.ticket)}</Typography>
           </Stack>
         ))}
       </Painel>

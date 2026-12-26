@@ -149,7 +149,7 @@ function Casca({ children, favoritos }: { children: ReactNode; favoritos?: numbe
           <Typography variant="h4" fontWeight={700}>Academia</Typography>
           <Typography color="text.secondary">Trilhas e conteúdos para você e sua equipe evoluírem.</Typography>
         </Box>
-        <Stack direction="row" spacing={1.5} alignItems="flex-start">
+        <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1.5} alignItems="flex-start">
         {admin && <Button variant="outlined" startIcon={<SettingsOutlined />} onClick={() => nav('/academia/gerenciar')} sx={{ height: 56, bgcolor: '#fff', whiteSpace: 'nowrap' }}>Gerenciar cursos</Button>}
         <Box ref={ancora} sx={{ width: { xs: '100%', md: 420 } }}>
           <TextField fullWidth placeholder="Buscar trilhas, aulas e conteúdos" value={q} onChange={(e) => setQ(e.target.value)} sx={{ bgcolor: '#fff' }}
@@ -269,7 +269,7 @@ export default function AcademiaInicio() {
       <Typography variant="h5" fontWeight={700} mt={5} mb={2}>Categorias</Typography>
       <Fileira>
         {d.categorias.map((c: any) => (
-          <Card key={c.nome} sx={{ width: 520, flexShrink: 0, cursor: 'pointer' }} onClick={() => nav(`/academia/categorias#${encodeURIComponent(c.nome)}`)}>
+          <Card key={c.nome} sx={{ width: 520, maxWidth: '80vw', flexShrink: 0, cursor: 'pointer' }} onClick={() => nav(`/academia/categorias#${encodeURIComponent(c.nome)}`)}>
             <Box sx={{ p: 3, pb: 0 }}><Capa t={{ ...c.lista[0], titulo: c.nome }} altura={190} mini /></Box>
             <Box sx={{ p: 3 }}>
               <Stack direction="row" justifyContent="space-between" alignItems="center">
@@ -364,7 +364,7 @@ function LinhaTrilha({ t, onFav }: { t: any; onFav: () => void }) {
           <Stack direction="row" spacing={0.5} alignItems="center"><PersonOutline fontSize="small" /><Typography>{t.autor}</Typography></Stack>
         </Stack>
       </Box>
-      <Box sx={{ width: 230 }} onClick={(e) => e.stopPropagation()}><Progresso t={t} to={`/academia/trilha/${t.id}`} /></Box>
+      <Box sx={{ width: { xs: '100%', sm: 230 } }} onClick={(e) => e.stopPropagation()}><Progresso t={t} to={`/academia/trilha/${t.id}`} /></Box>
       <IconButton onClick={(e) => { e.stopPropagation(); onFav(); }} sx={{ border: '1px solid #F0ECE7' }}>{t.favorito ? <Favorite sx={{ color: '#E11D48' }} /> : <FavoriteBorder />}</IconButton>
     </Stack>
   );
@@ -539,17 +539,17 @@ export function AcademiaCuradoria() {
       <Card sx={{ p: 3 }}>
         <Typography fontWeight={700} fontSize={18}>O que a equipe vê</Typography>
         <Typography color="text.secondary" mb={3}>Só aparece no app dos profissionais o que estiver ligado aqui. Conteúdo fora do plano da barbearia não pode ser liberado.</Typography>
-        <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2}>
+        <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" useFlexGap spacing={1} mb={2}>
           <Typography fontSize={14} color="text.secondary"><b>{d.itens}</b> itens ligados por você</Typography>
           <Stack direction="row" sx={{ bgcolor: '#FAF8F6', borderRadius: 2, p: 0.5 }}>
-            {(['categorias', 'trilhas', 'aulas'] as const).map((k) => <Button key={k} onClick={() => setAba(k)} sx={{ textTransform: 'capitalize', fontWeight: 700, minWidth: 100, bgcolor: aba === k ? 'var(--nv-primaria-claro)' : undefined }}>{k}</Button>)}
+            {(['categorias', 'trilhas', 'aulas'] as const).map((k) => <Button key={k} onClick={() => setAba(k)} sx={{ textTransform: 'capitalize', fontWeight: 700, minWidth: { xs: 0, sm: 100 }, bgcolor: aba === k ? 'var(--nv-primaria-claro)' : undefined }}>{k}</Button>)}
           </Stack>
         </Stack>
         <Typography fontSize={14} color="text.secondary" mb={2}>{explica}</Typography>
-        <Stack direction="row" spacing={2} mb={2}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} mb={2}>
           <TextField fullWidth placeholder={`Buscar ${aba === 'categorias' ? 'categoria' : aba === 'trilhas' ? 'trilha' : 'aula'} pelo nome`} value={q} onChange={(e) => setQ(e.target.value)}
             slotProps={{ input: { startAdornment: <InputAdornment position="start"><Search /></InputAdornment> } }} />
-          <TextField select sx={{ width: 240 }} value={filtro} onChange={(e) => setFiltro(e.target.value)} slotProps={{ select: { displayEmpty: true } }}>
+          <TextField select sx={{ width: { xs: '100%', sm: 240 } }} value={filtro} onChange={(e) => setFiltro(e.target.value)} slotProps={{ select: { displayEmpty: true } }}>
             <MenuItem value="">Todos</MenuItem><MenuItem value="sim">Liberados</MenuItem><MenuItem value="nao">Não liberados</MenuItem>
           </TextField>
         </Stack>
@@ -631,8 +631,8 @@ export function AcademiaTrilha() {
       <Typography fontWeight={700} fontSize={18} mb={2}>Conteúdo da trilha</Typography>
       {prox && !t.bloqueada && (
         <Card sx={{ p: 2.5, mb: 3, bgcolor: 'var(--nv-primaria-claro)' }}>
-          <Stack direction="row" spacing={3} alignItems="center">
-            <Box sx={{ width: 220, position: 'relative', borderRadius: 2, overflow: 'hidden' }}><Capa t={t} altura={125} mini />
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} alignItems={{ xs: 'stretch', sm: 'center' }}>
+            <Box sx={{ width: { xs: '100%', sm: 220 }, position: 'relative', borderRadius: 2, overflow: 'hidden' }}><Capa t={t} altura={125} mini />
               <Box sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}><Box sx={{ width: 48, height: 48, borderRadius: 24, bgcolor: 'var(--nv-primaria)', display: 'grid', placeItems: 'center' }}><PlayArrow sx={{ color: '#fff' }} /></Box></Box></Box>
             <Box flex={1}><Typography sx={{ fontSize: 13, fontWeight: 700, letterSpacing: 1, color: 'primary.main' }}>PRÓXIMA AULA</Typography>
               <Typography fontWeight={700} fontSize={22}>{prox.titulo}</Typography><Typography color="text.secondary">Aula {prox.ordem} de {t.aulas} · Vídeo</Typography></Box>
@@ -652,9 +652,9 @@ export function AcademiaTrilha() {
                   bgcolor: a.concluida ? '#16A34A' : eProx ? 'var(--nv-primaria)' : '#fff', color: a.concluida || eProx ? '#fff' : 'text.secondary', border: a.concluida || eProx ? 0 : '1px solid #E0D6CC' }}>
                   {a.concluida ? <Check /> : eProx ? <PlayArrow /> : a.ordem}
                 </Box>
-                <Box sx={{ width: 140, flexShrink: 0 }}><Capa t={t} altura={78} mini /></Box>
-                <Box flex={1}><Typography fontWeight={700} fontSize={18}>{a.titulo}</Typography><Typography color="text.secondary">Aula {a.ordem} · Vídeo · {relogio(a.duracao_seg)}</Typography></Box>
-                <Typography color={eProx ? 'primary.main' : 'text.secondary'} fontWeight={eProx ? 700 : 400}>{a.concluida ? 'Concluída' : eProx ? 'Próxima aula' : a.segundos ? 'Em andamento' : 'Não iniciada'}</Typography>
+                <Box sx={{ width: 140, flexShrink: 0, display: { xs: 'none', sm: 'block' } }}><Capa t={t} altura={78} mini /></Box>
+                <Box flex={1} minWidth={0}><Typography fontWeight={700} fontSize={{ xs: 15, sm: 18 }} sx={{ overflowWrap: 'anywhere' }}>{a.titulo}</Typography><Typography color="text.secondary">Aula {a.ordem} · Vídeo · {relogio(a.duracao_seg)}</Typography></Box>
+                <Typography color={eProx ? 'primary.main' : 'text.secondary'} fontWeight={eProx ? 700 : 400} fontSize={{ xs: 12, sm: 16 }}>{a.concluida ? 'Concluída' : eProx ? 'Próxima aula' : a.segundos ? 'Em andamento' : 'Não iniciada'}</Typography>
               </Stack>
             );
           })}
