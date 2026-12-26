@@ -16,28 +16,36 @@ export class FeriadosController {
        WHERE h.nome LIKE ? OR f.nome LIKE ? OR h.dia LIKE ? ORDER BY h.dia`, like, like, like);
   }
 
-  private validar(b: any) {
+  private validar(b: any, id = 0) {
     if (!b?.nome || String(b.nome).trim().length < 2) throw new BadRequestException('Informe o nome do feriado.');
     if (!isYmd(b.dia)) throw new BadRequestException('Data inválida.');
+    if (!['aberto', 'fechado'].includes(b.status ?? 'aberto')) throw new BadRequestException('Status inválido.');
     if (!isHm(b.inicio) || !isHm(b.fim) || toMin(b.inicio) >= toMin(b.fim)) throw new BadRequestException('Horário inválido: o início deve ser antes do fim.');
     if (!this.db.get('SELECT id FROM filiais WHERE id = ?', Number(b.filial_id))) throw new BadRequestException('Filial inválida.');
+    if (this.db.get('SELECT 1 FROM feriados WHERE dia = ? AND filial_id = ? AND id <> ?', b.dia, Number(b.filial_id), id)) throw new BadRequestException('Esta filial já tem um horário de feriado neste dia.');
+  }
+
+  /** Quantos agendamentos já marcados ficaram fora do horário do feriado. */
+  private fora(b: any) {
+    return this.db.get<any>(`SELECT COUNT(*) n FROM agendamentos WHERE filial_id = ? AND substr(inicio, 1, 10) = ? AND status = 'agendado' AND (? = 'fechado' OR substr(inicio, 12, 5) < ? OR substr(fim, 12, 5) > ?)`,
+      Number(b.filial_id), b.dia, b.status ?? 'aberto', b.inicio, b.fim)!.n;
   }
 
   @Post()
   criar(@Body() b: any) {
     this.validar(b);
-    const r = this.db.run('INSERT INTO feriados (nome, dia, filial_id, inicio, fim) VALUES (?, ?, ?, ?, ?)',
-      String(b.nome).trim(), b.dia, Number(b.filial_id), b.inicio, b.fim);
-    return { id: Number(r.lastInsertRowid) };
+    const r = this.db.run('INSERT INTO feriados (nome, dia, filial_id, inicio, fim, status) VALUES (?, ?, ?, ?, ?, ?)',
+      String(b.nome).trim(), b.dia, Number(b.filial_id), b.inicio, b.fim, b.status ?? 'aberto');
+    return { id: Number(r.lastInsertRowid), fora: this.fora(b) };
   }
 
   @Put(':id')
   editar(@Param('id') id: string, @Body() b: any) {
-    this.validar(b);
-    const r = this.db.run('UPDATE feriados SET nome = ?, dia = ?, filial_id = ?, inicio = ?, fim = ? WHERE id = ?',
-      String(b.nome).trim(), b.dia, Number(b.filial_id), b.inicio, b.fim, Number(id));
+    this.validar(b, Number(id));
+    const r = this.db.run('UPDATE feriados SET nome = ?, dia = ?, filial_id = ?, inicio = ?, fim = ?, status = ? WHERE id = ?',
+      String(b.nome).trim(), b.dia, Number(b.filial_id), b.inicio, b.fim, b.status ?? 'aberto', Number(id));
     if (!r.changes) throw new NotFoundException();
-    return { ok: true };
+    return { ok: true, fora: this.fora(b) };
   }
 
   @Delete(':id')

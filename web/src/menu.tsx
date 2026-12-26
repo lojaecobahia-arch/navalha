@@ -251,6 +251,8 @@ export const MENU: Secao[] = [
 const ESPECIAIS: [string, string[]][] = [
   ['/usuario/editar', ['Editar usuário']],
   ['/seguranca', ['Segurança']],
+  ['/agenda/feriados/novo', ['Criar novo horário de feriado']],
+  ['/agenda/feriados/editar/', ['Editar horário de feriado']],
   ['/assinaturas/pre-aprovado/novo', ['Criar novo cliente com plano pré aprovado']],
   ['/assinaturas/pre-cancelado/novo', ['Criar novo cliente com plano pré cancelado']],
   ['/assinaturas/planos/editar/', ['Assinaturas', 'Planos', 'Editar plano']],

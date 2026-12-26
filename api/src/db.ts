@@ -147,6 +147,7 @@ function migrar(db: DatabaseSync) {
   if (cols('academia_aulas').length) add('academia_aulas', 'material_url', 'TEXT');
   add('servicos', 'categoria', 'TEXT');
   add('produtos', 'categoria', 'TEXT');
+  add('feriados', 'status', "TEXT NOT NULL DEFAULT 'aberto'"); // 'fechado' = a filial não atende no dia
   add('assinaturas', 'vendedor_id', 'INTEGER');
   // Cadastro completo de clientes
   for (const c of ['como_conheceu', 'senha_hash', 'data_nascimento', 'cpf', 'cep', 'logradouro', 'bairro', 'cidade', 'uf', 'numero',

@@ -57,4 +57,17 @@ test('editar agendamento', async (t) => {
   assert.equal((await req('GET', `/agendamentos/${r}/historico`)).body.length, 1);
   const ex = (await req('GET', `/agenda/cliente/${c1.id}?menos=${b}`)).body;
   assert.ok(Array.isArray(ex.recompras) && ex.ultimos.length <= 3);
+
+  // Horário de feriado: aberto limita as horas, fechado não aceita ninguém, um por dia em cada filial
+  const fe = { nome: 'Feriado teste', dia: '2031-02-04', status: 'aberto', inicio: '10:00', fim: '12:00', filial_id: 1 };
+  const marcar = (hora) => req('POST', '/agendamentos', { profissional_id: prof.id, cliente_id: c1.id, servicos: [s1.id], data: fe.dia, hora });
+  assert.equal((await marcar('15:00')).status, 201);
+  const novo = await req('POST', '/feriados', fe);
+  assert.deepEqual([novo.status, novo.body.fora], [201, 1]);
+  assert.equal((await req('POST', '/feriados', fe)).status, 400);
+  for (const ruim of [{ status: 'x' }, { nome: '' }, { dia: 'x' }, { fim: '09:00' }, { filial_id: 999 }]) assert.equal((await req('PUT', `/feriados/${novo.body.id}`, { ...fe, ...ruim })).status, 400, JSON.stringify(ruim));
+  assert.equal((await marcar('16:00')).status, 400); assert.equal((await marcar('10:00')).status, 201);
+  assert.equal((await req('PUT', `/feriados/${novo.body.id}`, { ...fe, status: 'fechado' })).body.fora, 2);
+  const neg = await marcar('11:00'); assert.equal(neg.status, 400); assert.match(neg.body.message, /não abre/);
+  assert.equal((await req('GET', '/feriados')).body.find((x) => x.id === novo.body.id).status, 'fechado');
 });

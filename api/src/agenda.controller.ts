@@ -30,6 +30,7 @@ export class AgendaController {
     if (this.db.get('SELECT id FROM bloqueios WHERE profissional_id = ? AND inicio < ? AND fim > ?', prof.id, fimStr, inicio))
       throw new BadRequestException('O profissional não atende nesse horário.');
     const feriado = this.db.get<any>('SELECT * FROM feriados WHERE dia = ? AND filial_id = ?', data, prof.filial_id);
+    if (feriado?.status === 'fechado') throw new BadRequestException(`${feriado.nome}: a filial não abre neste dia.`);
     if (feriado && (ini < toMin(feriado.inicio) || fim > toMin(feriado.fim)))
       throw new BadRequestException(`${feriado.nome}: a filial funciona das ${feriado.inicio} às ${feriado.fim} neste dia.`);
   }

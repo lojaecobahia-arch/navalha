@@ -13,7 +13,7 @@ import Totem from './pages/Totem';
 import TotemPainel from './pages/TotemPainel';
 import Dashboard from './pages/Dashboard';
 import Agenda from './pages/Agenda';
-import Feriados from './pages/Feriados';
+import Feriados, { FeriadoForm } from './pages/Feriados';
 import AlterarAssinaturas from './pages/AlterarAssinaturas';
 import PreAprovados, { NovoPreAprovado } from './pages/PreAprovados';
 import PreCancelados, { NovoPreCancelado } from './pages/PreCancelados';
@@ -114,6 +114,8 @@ function Painel() {
           <Route path="/cadastro" element={<Navigate to="/" replace />} />
           <Route path="/agenda" element={<Agenda />} />
           <Route path="/agenda/feriados" element={<Feriados />} />
+          <Route path="/agenda/feriados/novo" element={<FeriadoForm />} />
+          <Route path="/agenda/feriados/editar/:id" element={<FeriadoForm />} />
           <Route path="/assinaturas/alterar" element={<AlterarAssinaturas />} />
           <Route path="/assinaturas/calendario" element={<CalendarioAssinaturas />} />
           <Route path="/assinaturas/recebiveis" element={<CalendarioRecebiveis />} />

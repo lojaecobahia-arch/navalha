@@ -163,6 +163,7 @@ export class Atendente {
       return `já tem cliente às ${hora}`;
     if (this.db.get('SELECT id FROM bloqueios WHERE profissional_id = ? AND inicio < ? AND fim > ?', prof.id, b, a)) return 'não atende nesse horário';
     const fer = this.db.get<any>('SELECT * FROM feriados WHERE dia = ? AND filial_id = ?', data, prof.filial_id);
+    if (fer?.status === 'fechado') return `${fer.nome}: a casa não abre neste dia`;
     if (fer && (ini < toMin(fer.inicio) || fim > toMin(fer.fim))) return `${fer.nome}: a casa abre das ${fer.inicio} às ${fer.fim}`;
     return null;
   }
