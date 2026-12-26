@@ -132,7 +132,7 @@ export class AssinaturasController {
 const TABELAS: Record<string, { cols: string[]; ordem: string; obrig: string[] }> = {
   clientes: { cols: ['nome', 'telefone', 'email', 'filial_id'], ordem: 'nome', obrig: ['nome'] },
   profissionais: { cols: ['nome', 'filial_id', 'cor', 'ativo', 'contrato_status', 'contrato_vence', 'inicio_expediente', 'fim_expediente', 'comissao_servico_pct', 'comissao_produto_pct'], ordem: 'nome', obrig: ['nome', 'filial_id'] },
-  servicos: { cols: ['nome', 'duracao_min', 'preco', 'recompra_dias'], ordem: 'nome', obrig: ['nome', 'duracao_min', 'preco'] },
+  servicos: { cols: ['nome', 'categoria', 'duracao_min', 'preco', 'recompra_dias'], ordem: 'nome', obrig: ['nome', 'duracao_min', 'preco'] },
   produtos: { cols: ['nome', 'filial_id', 'categoria', 'preco', 'custo', 'estoque_atual', 'estoque_minimo', 'recompra_dias'], ordem: 'nome', obrig: ['nome', 'filial_id'] },
   planos: { cols: ['nome', 'valor', 'filial_id', 'cor'], ordem: 'nome', obrig: ['nome', 'valor'] },
   filiais: { cols: ['nome'], ordem: 'nome', obrig: ['nome'] },

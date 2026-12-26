@@ -31,6 +31,7 @@ const CFG: Record<string, { titulo: string; campos: Campo[] }> = {
   ] },
   servicos: { titulo: 'Serviços', campos: [
     { k: 'nome', t: 'Nome', obrig: true, lista: true }, { k: 'duracao_min', t: 'Duração (min)', tipo: 'numero', obrig: true, lista: true },
+    { k: 'categoria', t: 'Categoria', lista: true },
     { k: 'preco', t: 'Preço', tipo: 'dinheiro', obrig: true, lista: true },
     { k: 'recompra_dias', t: 'Recompra em (dias)', tipo: 'numero' },
   ] },

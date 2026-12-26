@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  Box, Button, Checkbox, FormControlLabel, Grid, IconButton, InputAdornment, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow,
+  Box, Button, Checkbox, FormControlLabel, Grid, IconButton, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow,
   TextField, Tooltip, Typography,
 } from '@mui/material';
 import Add from '@mui/icons-material/Add';
@@ -12,13 +12,14 @@ import Info from '@mui/icons-material/Info';
 import Secao from '../components/Secao';
 import { COR, Dica, RodapeForm } from '../components/Fin';
 import { api, alertaErro, brl, toast } from '../api';
+import { lerDinheiro } from '../financeiro';
 
 const DIAS = [['Segunda-feira', 1], ['Terça-feira', 2], ['Quarta-feira', 3], ['Quinta-feira', 4], ['Sexta-feira', 5], ['Sábado', 6], ['Domingo', 0]] as const;
 const VAZIO = { catServicos: [], servicos: [], profissionais: [], dias: [], catProdutos: [], produtos: [] };
 
 /** Título de seção com o ícone de informação ("Serviços  Serviços adicionados. ⓘ"). */
 const DicaTitulo = ({ texto }: { texto: string }) => (
-  <Tooltip title={texto} arrow><Info sx={{ fontSize: 20, color: '#241D18', cursor: 'help', alignSelf: 'center' }} /></Tooltip>
+  <Tooltip title={texto} arrow><Info sx={{ fontSize: 20, color: '#241D18', cursor: 'help', verticalAlign: 'text-bottom' }} /></Tooltip>
 );
 
 /** Linha "campos + botão verde +" e a lista do que já foi adicionado. */
@@ -53,10 +54,10 @@ export default function PlanoForm() {
   const nav = useNavigate();
   const arquivo = useRef<HTMLInputElement>(null);
   const [op, setOp] = useState<any>({ servicos: [], produtos: [], categoriasServico: [], categoriasProduto: [], profissionais: [] });
-  const [f, setF] = useState<any>({ nome: '', valor: '', cor: '#A07A1E', taxa_cashback: '', qtde_disponivel: '', bloqueio_dias: '', max_simultaneos: 1, periodicidade_dias: '', oculto: false });
+  const [f, setF] = useState<any>({ nome: '', valor: '', cor: '#946C12', taxa_cashback: '', qtde_disponivel: '', bloqueio_dias: '', max_simultaneos: 1, periodicidade_dias: '', oculto: false });
   const [contrato, setContrato] = useState<{ nome: string; dados: string } | null>(null);
   const [regras, setRegras] = useState<any>(VAZIO);
-  const [novo, setNovo] = useState<any>({ catS: '', catSD: '', serv: '', servD: '', servG: '0', catP: '', catPD: '', prod: '', prodV: '' });
+  const [novo, setNovo] = useState<any>({ catS: '', catSD: '', serv: '', servD: '', servG: '0', catP: '', catPD: '', prod: '', prodV: brl(0) });
   const [erros, setErros] = useState<Record<string, boolean>>({});
   const [enviando, setEnviando] = useState(false);
 
@@ -66,7 +67,7 @@ export default function PlanoForm() {
       if (!id) setRegras({ ...VAZIO, profissionais: r.data.profissionais.map((p: any) => p.id) });
     }).catch(alertaErro);
     if (id) api.get(`/planos/${id}`).then(({ data: p }) => {
-      setF({ nome: p.nome, valor: p.valor, cor: p.cor || '#1E88E5', taxa_cashback: p.taxa_cashback ?? '', qtde_disponivel: p.qtde_disponivel ?? '',
+      setF({ nome: p.nome, valor: brl(p.valor), cor: p.cor || '#1E88E5', taxa_cashback: p.taxa_cashback ?? '', qtde_disponivel: p.qtde_disponivel ?? '',
         bloqueio_dias: p.bloqueio_dias ?? '', max_simultaneos: p.max_simultaneos || 1, periodicidade_dias: p.periodicidade_dias ?? '', oculto: !!p.oculto });
       setRegras(p.regras);
       if (p.contrato) setContrato({ nome: p.contrato_nome || 'contrato.pdf', dados: p.contrato });
@@ -97,12 +98,12 @@ export default function PlanoForm() {
 
   const enviar = async (e: React.FormEvent) => {
     e.preventDefault();
-    const er = { nome: !f.nome.trim(), valor: !(Number(f.valor) > 0) };
+    const er = { nome: !f.nome.trim(), valor: !(lerDinheiro(f.valor) > 0) };
     setErros(er);
     if (Object.values(er).some(Boolean)) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     setEnviando(true);
     try {
-      const corpo = { ...f, regras, contrato: contrato?.dados ?? null, contrato_nome: contrato?.nome };
+      const corpo = { ...f, valor: lerDinheiro(f.valor), regras, contrato: contrato?.dados ?? null, contrato_nome: contrato?.nome };
       if (id) await api.put(`/planos/${id}`, corpo); else await api.post('/planos', corpo);
       toast(id ? 'Plano atualizado' : 'Plano criado');
       nav('/assinaturas/planos');
@@ -117,8 +118,8 @@ export default function PlanoForm() {
         <Grid container spacing={3}>
           <Grid size={md4}><TextField fullWidth label="Nome *" value={f.nome} onChange={set('nome')} {...obrig('nome')} /></Grid>
           <Grid size={md4}>
-            <TextField fullWidth label="Valor do plano *" type="number" value={f.valor} onChange={set('valor')} {...obrig('valor')}
-              slotProps={{ htmlInput: { min: 0, step: '0.01' }, input: { startAdornment: f.valor !== '' ? <InputAdornment position="start">R$</InputAdornment> : undefined } }} />
+            <TextField fullWidth label="Valor do plano *" value={f.valor} onChange={(e) => setF({ ...f, valor: brl(lerDinheiro(e.target.value)) })} {...obrig('valor')}
+              slotProps={{ htmlInput: { inputMode: 'numeric' } }} />
           </Grid>
           <Grid size={md4}>
             <TextField fullWidth label="Cor personalizada" type="color" value={f.cor} onChange={set('cor')} slotProps={{ inputLabel: { shrink: true }, htmlInput: { style: { height: 24, padding: '16px 14px' } } }} />
@@ -177,7 +178,7 @@ export default function PlanoForm() {
         </Stack>
       </Secao>
 
-      <Secao titulo="Categorias de serviço" sub="Categorias de serviço adicionadas." acoes={<DicaTitulo texto="Desconto aplicado a todos os serviços da categoria." />}>
+      <Secao titulo="Categorias de serviço" sub={<>Categorias de serviço adicionadas. <DicaTitulo texto="Desconto aplicado a todos os serviços da categoria." /></>}>
         <Adicionaveis vazio="Nenhuma categoria adicionada!" cab={['Categoria', 'Desconto (%)']} remover={rem('catServicos')}
           linhas={regras.catServicos.map((c: any) => [c.categoria, `${c.desconto}%`])}
           adicionar={() => add('catServicos', { categoria: novo.catS, desconto: Number(novo.catSD) },
@@ -192,7 +193,7 @@ export default function PlanoForm() {
           </>} />
       </Secao>
 
-      <Secao titulo="Serviços" sub="Serviços adicionados." acoes={<DicaTitulo texto="Desconto de cada serviço no plano. 100% = serviço incluso." />}>
+      <Secao titulo="Serviços" sub={<>Serviços adicionados. <DicaTitulo texto="Desconto de cada serviço no plano. 100% = serviço incluso." /></>}>
         <Adicionaveis vazio="Nenhum serviço adicionado!" cab={['Serviço', 'Desconto (%)', 'Qtde. gratuitos']} remover={rem('servicos')}
           linhas={regras.servicos.map((s: any) => [nome(op.servicos, s.servico_id), `${s.desconto}%`, s.gratuitos || 'Sem limite'])}
           adicionar={() => add('servicos', { servico_id: Number(novo.serv), desconto: Number(novo.servD), gratuitos: Number(novo.servG) || 0 },
@@ -220,7 +221,7 @@ export default function PlanoForm() {
         </Stack>
       </Secao>
 
-      <Secao titulo="Dias de gratuidade" sub="Dias adicionados.">
+      <Secao titulo="Dias de gratuidade" sub={<>Dias adicionados. <DicaTitulo texto="Dias da semana em que o assinante usa os serviços gratuitos do plano." /></>}>
         <Stack>
           {DIAS.map(([n, d]) => (
             <FormControlLabel key={d} label={n} sx={{ color: COR.texto }} control={<Checkbox checked={regras.dias.includes(d)} onChange={() => alternar('dias', d)} />} />
@@ -228,7 +229,7 @@ export default function PlanoForm() {
         </Stack>
       </Secao>
 
-      <Secao titulo="Categorias de produto" sub="Categorias de produto adicionadas." acoes={<DicaTitulo texto="Desconto do assinante em todos os produtos da categoria." />}>
+      <Secao titulo="Categorias de produto" sub={<>Categorias de produto adicionadas. <DicaTitulo texto="Desconto do assinante em todos os produtos da categoria." /></>}>
         <Adicionaveis vazio="Nenhuma categoria adicionada!" cab={['Categoria', 'Desconto (%)']} remover={rem('catProdutos')}
           linhas={regras.catProdutos.map((c: any) => [c.categoria, `${c.desconto}%`])}
           adicionar={() => add('catProdutos', { categoria: novo.catP, desconto: Number(novo.catPD) },
@@ -243,18 +244,18 @@ export default function PlanoForm() {
           </>} />
       </Secao>
 
-      <Secao titulo="Produtos" sub="Produtos adicionados." acoes={<DicaTitulo texto="Preço especial do produto para o assinante." />}>
+      <Secao titulo="Produtos" sub={<>Produtos adicionados. <DicaTitulo texto="Preço especial do produto para o assinante." /></>}>
         <Adicionaveis vazio="Nenhum produto adicionado!" cab={['Produto', 'Valor']} remover={rem('produtos')}
           linhas={regras.produtos.map((p: any) => [nome(op.produtos, p.produto_id), brl(p.valor)])}
-          adicionar={() => add('produtos', { produto_id: Number(novo.prod), valor: Number(novo.prodV) },
-            !!novo.prod && novo.prodV !== '' && Number(novo.prodV) >= 0 && !regras.produtos.some((p: any) => p.produto_id === Number(novo.prod)), 'Escolha o produto e informe o valor', { prod: '', prodV: '' })}
+          adicionar={() => add('produtos', { produto_id: Number(novo.prod), valor: lerDinheiro(novo.prodV) },
+            !!novo.prod && !regras.produtos.some((p: any) => p.produto_id === Number(novo.prod)), 'Escolha o produto e informe o valor', { prod: '', prodV: brl(0) })}
           campos={<>
             <Grid size={{ xs: 12, md: 6.3 }}>
               <TextField select fullWidth label="Produto *" value={novo.prod} onChange={setN('prod')}>
                 {op.produtos.map((p: any) => <MenuItem key={p.id} value={p.id}>{p.nome}</MenuItem>)}
               </TextField>
             </Grid>
-            <Grid size={{ xs: 12, md: 5.7 }}><TextField fullWidth type="number" label="Valor *" value={novo.prodV} onChange={setN('prodV')} slotProps={{ htmlInput: { min: 0, step: '0.01' } }} /></Grid>
+            <Grid size={{ xs: 12, md: 5.7 }}><TextField fullWidth label="Valor *" value={novo.prodV} onChange={(e) => setNovo({ ...novo, prodV: brl(lerDinheiro(e.target.value)) })} slotProps={{ htmlInput: { inputMode: 'numeric' } }} /></Grid>
           </>} />
       </Secao>
 

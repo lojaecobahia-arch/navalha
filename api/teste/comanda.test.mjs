@@ -125,6 +125,8 @@ test('fechar comanda', async (t) => {
   const nAntes = total(), ok1 = { ref_id: pf[0].id, qtd: 1 };
   const fil2 = (await req('POST', '/cadastros/filiais', { nome: 'Filial teste' })).body.id, outro = (await req('POST', '/cadastros/produtos', { nome: 'Gel teste', filial_id: fil2, categoria: 'Finalização', preco: 5 })).body.id;
   assert.equal(sql('SELECT categoria FROM produtos WHERE id = ?', outro)[0].categoria, 'Finalização');
+  await req('POST', '/cadastros/servicos', { nome: 'Luzes teste', categoria: 'Coloração', duracao_min: 60, preco: 90 });
+  assert.ok((await req('GET', '/planos/opcoes')).body.categoriasServico.includes('Coloração')); // aparece em Criar planos
   for (const itens of [[ok1, { ref_id: 99999, qtd: 1 }], [ok1, { ref_id: outro, qtd: 1 }], [ok1, { ref_id: pf[0].id, qtd: 0 }], [ok1, { ref_id: pf[0].id, qtd: 1.5 }], [{ ...ok1, valor_unit: -1 }], 'x'])
     assert.equal((await req('POST', '/comandas', { ...nc, itens })).status, 400, JSON.stringify(itens));
   assert.equal((await req('POST', '/comandas', { ...nc, filial_id: fil2, itens: [{ ref_id: outro, qtd: 1 }] })).status, 400); // profissional de outra filial
