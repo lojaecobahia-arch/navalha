@@ -64,6 +64,7 @@ export default function FecharComanda() {
   const [desc, setDesc] = useState<Descontos>({});
   // valor null = ainda não digitado: a linha mostra o que falta pagar
   const [pags, setPags] = useState<{ k: number; forma: string; valor: number | null }[]>([{ k: 0, forma: '', valor: null }]);
+  const [gor, setGor] = useState<{ valor: number; forma: string; prof: number | '' }>({ valor: 0, forma: '', prof: '' });
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
@@ -86,7 +87,10 @@ export default function FecharComanda() {
   const linhas = pags.map((p) => { if (p.valor !== null) return { ...p, valor: p.valor }; const valor = resto; resto = 0; return { ...p, valor }; });
   const diferenca = cent(total - soma(linhas, (p) => p.valor));
   const mudar = (k: number, x: object) => setPags(pags.map((p) => (p.k === k ? { ...p, ...x } : p)));
-  const pronto = c.itens.length > 0 && !!caixaId && (total === 0 || (diferenca === 0 && linhas.length > 0 && linhas.every((p) => p.forma && p.valor > 0)));
+  // Quem fez o serviço vem primeiro: é para ele que a gorjeta vai, a não ser que se escolha outro da comanda
+  const profs = [...new Map<number, string>([...servicos, ...produtos].filter((i: any) => i.profissional_id).map((i: any) => [i.profissional_id, i.profissional])).entries()];
+  const gProf = gor.prof || profs[0]?.[0] || '';
+  const pronto = c.itens.length > 0 && !!caixaId && (gor.valor === 0 || (!!gor.forma && !!gProf)) && (total === 0 || (diferenca === 0 && linhas.length > 0 && linhas.every((p) => p.forma && p.valor > 0)));
 
   const fechar = async () => {
     setEnviando(true);
@@ -94,6 +98,7 @@ export default function FecharComanda() {
       const { data } = await api.patch(`/comandas/${c.id}/fechar`, {
         caixa_id: caixaId, pagamentos: total === 0 ? [] : linhas.map(({ forma, valor }) => ({ forma, valor })),
         descontos: Object.entries(desc).map(([item_id, valor]) => ({ item_id: Number(item_id), valor })),
+        ...(gor.valor > 0 && { gorjeta: { valor: gor.valor, forma: gor.forma, profissional_id: gProf } }),
       });
       toast(`Comanda fechada: ${brl(data.recebido)}`); voltar();
     } catch (e) { alertaErro(e); setEnviando(false); }
@@ -140,6 +145,21 @@ export default function FecharComanda() {
           ))}
           {diferenca !== 0 && <Alert severity="warning">{diferenca > 0 ? `Falta informar ${brl(diferenca)}.` : `Os pagamentos passam do total em ${brl(-diferenca)}.`}</Alert>}
         </Stack>
+      </Secao>
+
+      <Secao titulo="Gorjeta" sub="Opcional. Fica separada: não entra no total da comanda, no faturamento nem na comissão.">
+        {!profs.length ? <Typography color="text.secondary">Para registrar gorjeta, informe na comanda o profissional que atendeu.</Typography> : (
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'flex-start' }}>
+            <TextField fullWidth label="Valor da gorjeta" value={brl(gor.valor)} onChange={(e) => setGor({ ...gor, valor: lerDinheiro(e.target.value) })} inputProps={{ inputMode: 'numeric' }} />
+            <TextField select fullWidth required={gor.valor > 0} disabled={!gor.valor} label="Forma de pagamento da gorjeta" value={gor.forma} onChange={(e) => setGor({ ...gor, forma: e.target.value })}
+              helperText={gor.forma === 'dinheiro' ? 'Entregue ao profissional: não conta no dinheiro esperado do caixa.' : undefined}>
+              {formas.map((f) => <MenuItem key={f.id} value={f.chave}>{f.nome}</MenuItem>)}
+            </TextField>
+            <TextField select fullWidth label="Profissional" value={gProf} disabled={!gor.valor || profs.length === 1} onChange={(e) => setGor({ ...gor, prof: Number(e.target.value) })}>
+              {profs.map(([pid, nome]) => <MenuItem key={pid} value={pid}>{nome}</MenuItem>)}
+            </TextField>
+          </Stack>
+        )}
       </Secao>
 
       <Card sx={{ p: 4 }}>

@@ -82,6 +82,25 @@ test('fechar comanda', async (t) => {
   assert.deepEqual([re.status, re.desconto, re.pagamentos.length, re.itens.reduce((s, i) => s + i.desconto, 0)], ['aberta', 0, 0, 0]);
   assert.equal(estoque(), antes); assert.equal((await atual()).totalEntradas, 0);
 
+  // Gorjeta: vai para quem fez o serviço e não mexe em total, caixa nem comissão
+  const pagar = { pagamentos: [{ forma: 'pix', valor: 89.99 }] };
+  for (const g of [{ valor: 10, forma: 'inventada' }, { valor: 10 }, { valor: -1, forma: 'pix' }, { valor: 'x', forma: 'pix' }, { valor: 10, forma: 'pix', profissional_id: 999999 }])
+    assert.equal((await fechar(c.id, { ...pagar, gorjeta: g })).status, 400, JSON.stringify(g));
+  const gorjetas = async () => (await req('GET', '/caixa/gorjetas?filial=1')).body.map((x) => [x.id, x.forma, x.hoje, x.mes]);
+  assert.deepEqual(await gorjetas(), []);
+  assert.equal((await fechar(c.id, { ...pagar, gorjeta: { valor: 10.5, forma: 'dinheiro' } })).body.recebido, 89.99);
+  const cg = (await req('GET', `/comandas/${c.id}`)).body, cxg = await atual();
+  assert.deepEqual([cg.total, cg.gorjeta, cg.gorjeta_forma, cg.gorjeta_profissional], [89.99, 10.5, 'dinheiro', p1.nome]);
+  assert.deepEqual([cxg.totalEntradas, cxg.esperadoDinheiro], [89.99, 0]);
+  assert.deepEqual(await gorjetas(), [[p1.id, 'dinheiro', 10.5, 10.5]]);
+  assert.deepEqual(await comissao(), [[p1.id, 30], [p2.id, 50]]);
+  assert.deepEqual(await gorjetas(), []); // comissao() levou a comanda para 2020: fora do dia e do mês
+  assert.equal((await req('PATCH', `/comandas/${c.id}/reabrir`)).status, 200);
+  assert.deepEqual([(await req('GET', `/comandas/${c.id}`)).body.gorjeta], [0]);
+  await fechar(c.id, { ...pagar, gorjeta: { valor: 5, forma: 'pix', profissional_id: p2.id } });
+  assert.deepEqual(await gorjetas(), [[p2.id, 'pix', 5, 5]]);
+  await req('PATCH', `/comandas/${c.id}/reabrir`);
+
   // Totem (uma forma só) e comanda toda descontada
   assert.equal((await fechar(c.id, { forma_pagamento: 'pix', desconto: 0 })).body.recebido, 89.99);
   const g = await nova();

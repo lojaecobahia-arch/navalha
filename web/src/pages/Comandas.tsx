@@ -133,6 +133,7 @@ function Detalhe({ id, mudou }: { id: number; mudou: (removida?: boolean) => voi
 
       <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ p: 3 }}>
         <Box>
+          {!!c.gorjeta && <Typography color="text.secondary" fontSize={14}>Gorjeta à parte: {brl(c.gorjeta)} para {c.gorjeta_profissional} ({nomeForma(c.gorjeta_forma)})</Typography>}
           {!!c.desconto && <Typography color="text.secondary" fontSize={14}>Subtotal {brl(c.total)} · desconto {brl(c.desconto)}</Typography>}
           <Typography sx={{ fontFamily: 'Fraunces, Georgia, serif', fontWeight: 700, fontSize: 28 }}>{brl(c.total - (c.desconto || 0))}</Typography>
         </Box>

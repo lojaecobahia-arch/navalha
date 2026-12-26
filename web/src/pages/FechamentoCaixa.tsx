@@ -22,6 +22,7 @@ export default function FechamentoCaixa() {
   const filial = useAppSelector((s) => s.ui.filial);
   const [caixa, setCaixa] = useState<any>(undefined);
   const [hist, setHist] = useState<any[]>([]);
+  const [gorjetas, setGorjetas] = useState<any[]>([]);
   const [inicial, setInicial] = useState(200);
   const [mov, setMov] = useState<any | null>(null);
   const [fechar, setFechar] = useState<any | null>(null);
@@ -29,6 +30,7 @@ export default function FechamentoCaixa() {
   const carregar = useCallback(() => {
     api.get('/caixa/atual', { params: { filial } }).then((r) => setCaixa(r.data.caixa)).catch(alertaErro);
     api.get('/caixa/historico', { params: { filial } }).then((r) => setHist(r.data)).catch(alertaErro);
+    api.get('/caixa/gorjetas', { params: { filial } }).then((r) => setGorjetas(r.data)).catch(alertaErro);
   }, [filial]);
   useEffect(() => { carregar(); }, [carregar]);
   useEffect(() => { socket.on('agenda:alterada', carregar); return () => { socket.off('agenda:alterada', carregar); }; }, [carregar]);
@@ -63,6 +65,10 @@ export default function FechamentoCaixa() {
     { titulo: 'Diferença', valor: (l) => brl(l.diferenca),
       render: (l) => <Chip size="small" variant="outlined" label={brl(l.diferenca)} color={l.diferenca === 0 ? 'success' : l.diferenca > 0 ? 'info' : 'error'} /> },
   ];
+
+  const somaG = (l: any[], k: 'hoje' | 'mes') => brl(l.reduce((s, g) => s + g[k], 0));
+  const formasG = (l: any[]) => [...new Set(l.map((g) => g.forma))].map((f) => `${nomeForma(f)} ${somaG(l.filter((g) => g.forma === f), 'mes')}`).join(' · ');
+  const porProf = [...new Set(gorjetas.map((g) => g.id))].map((id) => gorjetas.filter((g) => g.id === id));
 
   if (caixa === undefined) return null;
   const dif = fechar ? Math.round((fechar.informado - caixa.esperadoDinheiro) * 100) / 100 : 0;
@@ -132,6 +138,23 @@ export default function FechamentoCaixa() {
           </Secao>
         </>
       )}
+
+      <Secao titulo="Gorjetas" sub="Total de cada profissional. Não entra no faturamento, na comissão nem no dinheiro esperado da gaveta.">
+        {!gorjetas.length ? <Typography color="text.secondary">Nenhuma gorjeta neste mês.</Typography> : (
+          <Box sx={{ overflowX: 'auto' }}>
+            <Table>
+              <TableHead><TableRow>{['Profissional', 'Hoje', 'No mês', 'Formas no mês'].map((h) => <TableCell key={h}>{h}</TableCell>)}</TableRow></TableHead>
+              <TableBody>
+                {[...porProf, gorjetas].map((l, i) => (
+                  <TableRow key={i} sx={i === porProf.length ? { '& td': { fontWeight: 700 } } : undefined}>
+                    <TableCell>{i === porProf.length ? 'Total' : l[0].nome}</TableCell><TableCell>{somaG(l, 'hoje')}</TableCell><TableCell>{somaG(l, 'mes')}</TableCell><TableCell>{formasG(l)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Box>
+        )}
+      </Secao>
 
       <Secao titulo="Caixas fechados" sub="Histórico dos últimos fechamentos.">
         <TabelaRegistros colunas={colHist} linhas={hist} nomeCsv="fechamentos-de-caixa.csv" carregar={carregar} vazio={<Nada />} />

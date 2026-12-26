@@ -52,7 +52,8 @@ export class ComandasController {
 
   @Get(':id')
   detalhe(@Param('id') id: string) {
-    const c = this.db.get<any>('SELECT co.*, c.nome cliente, c.telefone FROM comandas co LEFT JOIN clientes c ON c.id = co.cliente_id WHERE co.id = ?', Number(id));
+    const c = this.db.get<any>(`SELECT co.*, c.nome cliente, c.telefone, pg.nome gorjeta_profissional FROM comandas co LEFT JOIN clientes c ON c.id = co.cliente_id
+      LEFT JOIN profissionais pg ON pg.id = co.gorjeta_prof_id WHERE co.id = ?`, Number(id));
     if (!c) throw new NotFoundException();
     c.itens = this.db.all(
       `SELECT i.*, p.nome profissional FROM comanda_itens i LEFT JOIN profissionais p ON p.id = i.profissional_id WHERE i.comanda_id = ? ORDER BY i.id`, c.id);
@@ -108,6 +109,7 @@ export class ComandasController {
   /**
    * Fecha a comanda: precisa de caixa aberto, baixa estoque e lança as entradas no financeiro.
    * Recebe `pagamentos` [{ forma, valor }] e `descontos` [{ item_id, valor }]; o totem manda só `forma_pagamento`, que paga tudo.
+   * `gorjeta` { valor, forma, profissional_id } é opcional e fica fora do total, das transações e do dinheiro esperado no caixa.
    */
   @Patch(':id/fechar')
   fechar(@Param('id') id: string, @Body() b: any) {
@@ -135,6 +137,15 @@ export class ComandasController {
     }
     const pago = pags.reduce((s, p) => s + p.valor, 0);
     if (pago !== liquido) throw new BadRequestException(`Os pagamentos somam R$ ${(pago / 100).toFixed(2).replace('.', ',')}, mas o total da comanda é R$ ${(liquido / 100).toFixed(2).replace('.', ',')}.`);
+    const gorjeta = b?.gorjeta?.valor ? cent(b.gorjeta.valor) : 0;
+    if (!(gorjeta >= 0)) throw new BadRequestException('Informe um valor de gorjeta válido.');
+    let gProf: number | null = null;
+    if (gorjeta) {
+      if (!this.db.get("SELECT 1 FROM formas_pagamento WHERE uso = 'comanda' AND ativo = 1 AND chave = ?", String(b.gorjeta.forma || ''))) throw new BadRequestException('Escolha a forma de pagamento da gorjeta.');
+      const comProf = itens.filter((i) => i.profissional_id);
+      gProf = Number(b.gorjeta.profissional_id) || (comProf.find((i) => i.tipo === 'servico') ?? comProf[0])?.profissional_id;
+      if (!comProf.some((i) => i.profissional_id === gProf)) throw new BadRequestException('A gorjeta precisa ser de um profissional que está na comanda.');
+    }
     const principal = [...pags].sort((x, y) => y.valor - x.valor)[0]?.forma ?? null; // o detalhe de cada forma fica nas transações
 
     this.db.tx(() => {
@@ -153,8 +164,8 @@ export class ComandasController {
         if (i.tipo === 'produto') this.db.run('UPDATE produtos SET estoque_atual = estoque_atual - ? WHERE id = ?', i.qtd, i.ref_id);
         if (i.desc) this.db.run('UPDATE comanda_itens SET desconto = ? WHERE id = ?', i.desc / 100, i.id);
       }
-      this.db.run("UPDATE comandas SET status = 'fechada', total = ?, desconto = ?, forma_pagamento = ?, fechada_em = ? WHERE id = ?",
-        bruto / 100, desconto / 100, principal, agora(), c.id);
+      this.db.run("UPDATE comandas SET status = 'fechada', total = ?, desconto = ?, forma_pagamento = ?, fechada_em = ?, gorjeta = ?, gorjeta_forma = ?, gorjeta_prof_id = ? WHERE id = ?",
+        bruto / 100, desconto / 100, principal, agora(), gorjeta / 100, gorjeta ? String(b.gorjeta.forma) : null, gProf, c.id);
     });
     this.ev.emit('agenda:alterada', { data: hoje() });
     return { ok: true, recebido: liquido / 100 };
@@ -173,7 +184,7 @@ export class ComandasController {
       for (const i of this.db.all<any>("SELECT * FROM comanda_itens WHERE comanda_id = ? AND tipo = 'produto'", c.id))
         this.db.run('UPDATE produtos SET estoque_atual = estoque_atual + ? WHERE id = ?', i.qtd, i.ref_id);
       this.db.run('UPDATE comanda_itens SET desconto = 0 WHERE comanda_id = ?', c.id);
-      this.db.run("UPDATE comandas SET status = 'aberta', desconto = 0, forma_pagamento = NULL, fechada_em = NULL WHERE id = ?", c.id);
+      this.db.run("UPDATE comandas SET status = 'aberta', desconto = 0, forma_pagamento = NULL, fechada_em = NULL, gorjeta = 0, gorjeta_forma = NULL, gorjeta_prof_id = NULL WHERE id = ?", c.id);
     });
     this.ev.emit('agenda:alterada', { data: hoje() });
     return { ok: true };
@@ -253,6 +264,18 @@ export class CaixaController {
   atual(@Query('filial') f: string) {
     const c = this.db.get<any>('SELECT * FROM caixas WHERE filial_id = ? AND fechado_em IS NULL', filialDe(f));
     return { caixa: c ? this.resumo(c) : null };
+  }
+
+  /** Gorjetas de hoje e do mês, por profissional e forma de pagamento. */
+  @Get('gorjetas')
+  gorjetas(@Query('filial') f: string) {
+    const dia = hoje();
+    return this.db.all(
+      `SELECT co.gorjeta_prof_id id, COALESCE(p.nome, '—') nome, co.gorjeta_forma forma, ROUND(SUM(co.gorjeta), 2) mes,
+         ROUND(SUM(CASE WHEN substr(co.fechada_em, 1, 10) = ? THEN co.gorjeta ELSE 0 END), 2) hoje
+       FROM comandas co LEFT JOIN profissionais p ON p.id = co.gorjeta_prof_id
+       WHERE co.gorjeta > 0 AND co.filial_id = ? AND substr(co.fechada_em, 1, 7) = ? GROUP BY co.gorjeta_prof_id, co.gorjeta_forma ORDER BY nome, forma`,
+      dia, filialDe(f), dia.slice(0, 7));
   }
 
   @Post('abrir')

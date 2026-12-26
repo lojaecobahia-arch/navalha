@@ -130,6 +130,10 @@ function migrar(db: DatabaseSync) {
   add('comandas', 'desconto', 'REAL NOT NULL DEFAULT 0');
   add('comandas', 'forma_pagamento', 'TEXT');
   add('comandas', 'fechada_em', 'TEXT');
+  // Gorjeta: fica só na comanda, fora de `transacoes`, para não somar no faturamento nem na comissão
+  add('comandas', 'gorjeta', 'REAL NOT NULL DEFAULT 0');
+  add('comandas', 'gorjeta_forma', 'TEXT');
+  add('comandas', 'gorjeta_prof_id', 'INTEGER');
   // Planos completos (tela Criar planos)
   for (const [c, d] of [['taxa_cashback', 'REAL'], ['qtde_disponivel', 'INTEGER'], ['bloqueio_dias', 'INTEGER'],
     ['max_simultaneos', 'INTEGER NOT NULL DEFAULT 1'], ['periodicidade_dias', 'INTEGER'], ['oculto', 'INTEGER NOT NULL DEFAULT 0'],
