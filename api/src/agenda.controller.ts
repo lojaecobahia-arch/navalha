@@ -4,7 +4,7 @@ import { ComandasController } from './caixa.controller';
 import { ClientesRecomprasController } from './clientes.controller';
 import { Db } from './db';
 import { EventsGateway } from './events.gateway';
-import { agoraLocal, hm, isHm, isYmd, toMin, ymd } from './util';
+import { agoraLocal, hm, isHm, isYmd, toMin, ymd, textoNovo } from './util';
 
 const STATUS = ['agendado', 'chegou', 'faltou', 'finalizado'];
 
@@ -125,7 +125,7 @@ export class AgendaController {
       prof.filial_id, prof.id, Number(cliente_id), servs.map((s) => s.nome).join(', '), inicio, fimStr, this.temPlano(cli.id), b.observacao || null);
     const novo = Number(r.lastInsertRowid);
     auditar(this.db, { entidade: 'agendamento', id: novo, nome: cli.nome, data: inicio }, req?.user?.nome, 'Criação');
-    this.ev.emit('agenda:alterada', { data });
+    this.ev.emit('agenda:alterada', { data, por: req?.user?.id, novo: textoNovo(cli.nome, servs.map((s) => s.nome).join(', '), inicio) });
     return { id: novo };
   }
 

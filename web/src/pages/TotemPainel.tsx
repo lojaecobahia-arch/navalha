@@ -53,7 +53,7 @@ export default function TotemPainel() {
 
       <Grid container spacing={3}>
         <Grid size={{ xs: 12, lg: 7 }}>
-          <Box sx={{ position: 'relative', overflow: 'hidden', borderRadius: 2, p: 3, mb: 3, bgcolor: MARCA.cafe, color: '#F7EEDF',
+          <Box className="nao-inverter" sx={{ position: 'relative', overflow: 'hidden', borderRadius: 2, p: 3, mb: 3, bgcolor: MARCA.cafe, color: '#F7EEDF',
             backgroundImage: 'radial-gradient(80% 90% at 0% 0%, rgba(var(--nv-destaque-rgb),.22), transparent 65%)' }}>
             <Box sx={{ position: 'absolute', right: 24, top: 0, bottom: 0, width: 14, background: FAIXA_POSTE, opacity: 0.85 }} />
             <Stack direction="row" spacing={2} alignItems="center" mb={2}>

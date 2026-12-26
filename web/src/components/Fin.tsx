@@ -156,7 +156,7 @@ export function RodapeForm({ voltar, enviando, textoEnviar = 'Enviar', onEnviar 
 /** Cartão escuro dos totalizadores ("Totalizado geral R$ 0,00"). */
 export function CardEscuro({ titulo, valor }: { titulo: string; valor: string }) {
   return (
-    <Box sx={{ bgcolor: '#353A40', color: '#fff', borderRadius: 0.5, px: 2, py: 1.5, minHeight: 72 }}>
+    <Box className="nao-inverter" sx={{ bgcolor: '#353A40', color: '#fff', borderRadius: 0.5, px: 2, py: 1.5, minHeight: 72 }}>
       <Typography sx={{ fontFamily: 'Fraunces, Georgia, serif', fontWeight: 600, fontSize: 19 }}>{titulo}</Typography>
       <Typography sx={{ fontSize: 14 }}>{valor}</Typography>
     </Box>

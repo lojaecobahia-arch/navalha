@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { Alert, Box, Button, Card, LinearProgress, Link, Stack, TextField, Typography } from '@mui/material';
-import { api, erroMsg } from '../api';
+import { api, erroMsg, sairDaConta } from '../api';
 import { CartoesPlano, PagamentoPix, pedirPlano } from '../components/Assinar';
 import { recarregarPlano, type PlanoInfo } from '../plano';
-import { entrar, sair, useAppDispatch } from '../store';
+import { entrar, useAppDispatch } from '../store';
 import { FAIXA_POSTE, MARCA } from '../theme';
 
 function Moldura({ canto, children }: { canto?: ReactNode; children: ReactNode }) {
@@ -89,14 +89,13 @@ const MOTIVOS: Record<string, [string, string]> = {
 
 /** Única tela de quem está sem acesso: escolher o plano e pagar. */
 export function AcessoPausado({ plano }: { plano: PlanoInfo }) {
-  const dispatch = useAppDispatch();
   const pedido = plano.solicitacoes.find((s) => s.tipo === 'plano');
   const [trocar, setTrocar] = useState(false);
   // Entra sozinho quando o pagamento é confirmado.
   useEffect(() => { const t = setInterval(() => { recarregarPlano().catch(() => {}); }, 20_000); return () => clearInterval(t); }, []);
   const [titulo, texto] = MOTIVOS[plano.empresa.situacao.motivo] || ['Seu acesso está pausado', 'Escolha um plano para voltar a usar. Tudo o que você cadastrou está guardado.'];
   return (
-    <Moldura canto={<Button onClick={() => dispatch(sair())}>Sair</Button>}>
+    <Moldura canto={<Button onClick={() => sairDaConta()}>Sair</Button>}>
       <Box sx={{ textAlign: 'center', mb: 4 }}>
         <Typography variant="h3" sx={{ fontSize: { xs: 30, md: 42 } }}>{titulo}</Typography>
         <Typography color="text.secondary" fontSize={18} mt={1}>{texto}</Typography>

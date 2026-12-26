@@ -6,7 +6,7 @@ import { auditar } from './auditoria';
 import { Db } from './db';
 import { EventsGateway } from './events.gateway';
 import { liberados } from './plataforma.controller';
-import { agoraLocal, hm, isHm, isYmd, toMin, brCodePix } from './util';
+import { agoraLocal, hm, isHm, isYmd, toMin, brCodePix, textoNovo } from './util';
 
 const PADRAO = {
   ligado: true,
@@ -23,7 +23,7 @@ const PADRAO = {
 export class TotemController {
   private at: Atendente;
   constructor(private db: Db, private ev: EventsGateway) {
-    this.at = new Atendente(db, (data) => ev.emit('agenda:alterada', { data }));
+    this.at = new Atendente(db, (data, novo) => ev.emit('agenda:alterada', { data, novo }));
   }
 
   private config() {
@@ -236,7 +236,7 @@ export class TotemController {
       prof.filial_id, prof.id, cli.id, s.nome, inicio, fim, comPlano, 'Marcado no totem').lastInsertRowid);
     auditar(this.db, { entidade: 'agendamento', id, nome: cli.nome, data: inicio }, 'Totem', 'Criação');
     this.evento('agendamento', cli.id, `Agendou ${s.nome} com ${prof.nome.split(' ')[0]} em ${b.data.split('-').reverse().join('/')} às ${b.hora}`, { agendamento_id: id });
-    this.ev.emit('agenda:alterada', { data: b.data });
+    this.ev.emit('agenda:alterada', { data: b.data, novo: textoNovo(cli.nome, s.nome, inicio) });
     return { ok: true, agendamento: { id, servico: s.nome, profissional: prof.nome.split(' ')[0], data: b.data, hora: b.hora }, ...this.situacao(cli) };
   }
 

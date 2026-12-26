@@ -12,6 +12,7 @@ import * as path from 'path';
 import { Db, DB_FILE } from './db';
 import { HORAS_TESTE, situacao } from './plataforma-dados';
 import { agoraLocal } from './util';
+import { aparelho, conferirPasskey, conferirTotp, novoDesafio } from './verificacao';
 
 function loadSecret(): string {
   if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
@@ -27,9 +28,30 @@ const secret = () => (SECRET ??= loadSecret());
 
 /** Marca a versão da senha no token: trocar a senha derruba as sessões abertas com a antiga. */
 const versao = (hash: string) => crypto.createHash('sha256').update(hash).digest('hex').slice(0, 16);
-function sessao(u: any) {
-  const user = { id: u.id, nome: u.nome, email: u.email, papel: u.papel };
-  return { token: jwt.sign({ ...user, v: versao(u.senha_hash) }, secret(), { expiresIn: '12h' }), user };
+const HORAS_SESSAO = 12;
+const daqui = (ms: number) => new Date(Date.now() + ms).toISOString();
+
+/** O que o painel guarda de quem está logado. */
+export const publico = (u: any) => ({ id: u.id, nome: u.nome, email: u.email, papel: u.papel, foto: u.foto || null, notificacoes: !!JSON.parse(u.perfil || '{}').notificacoes });
+
+/** Entra (sessão nova) ou renova o token da sessão atual. */
+function sessao(db: Db, u: any, req: any, sid?: string) {
+  const id = sid || crypto.randomUUID(), a = aparelho(String(req.headers['user-agent'] || ''));
+  db.run('DELETE FROM sessoes WHERE expira < ?', daqui(0));
+  db.run(`INSERT INTO sessoes (id, usuario_id, so, navegador, ip, visto_em, expira) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET expira = excluded.expira`, id, u.id, a.so, a.navegador, req.ip || '', daqui(0), daqui(HORAS_SESSAO * 3_600_000));
+  return { token: jwt.sign({ id: u.id, nome: u.nome, email: u.email, papel: u.papel, sid: id, v: versao(u.senha_hash) }, secret(), { expiresIn: `${HORAS_SESSAO}h` }), user: publico(u) };
+}
+
+/** Código do aplicativo, ou um código de recuperação (cada um vale uma vez). */
+export function conferirCodigo(db: Db, u: any, codigo: any) {
+  const c = String(codigo ?? '').replace(/\s/g, '').toLowerCase();
+  const passo = conferirTotp(u.totp, c, u.totp_passo);
+  if (passo) { db.run('UPDATE usuarios SET totp_passo = ? WHERE id = ?', passo, u.id); return true; }
+  const hashes: string[] = JSON.parse(u.recuperacao || '[]'), h = crypto.createHash('sha256').update(c).digest('hex');
+  if (!hashes.includes(h)) return false;
+  db.run('UPDATE usuarios SET recuperacao = ? WHERE id = ?', JSON.stringify(hashes.filter((x) => x !== h)), u.id);
+  return true;
 }
 
 export const Public = () => SetMetadata('public', true);
@@ -43,7 +65,9 @@ export const Profissional = () => SetMetadata('profissional', true);
 export function usuarioDoToken(db: Db, token: string) {
   try {
     const t = jwt.verify(token, secret()) as any;
-    const u = db.get<any>('SELECT senha_hash, papel, profissional_id, criador, empresa_id FROM usuarios WHERE id = ?', t.id);
+    const u = db.get<any>(`SELECT u.senha_hash, u.papel, u.profissional_id, u.criador, u.empresa_id, s.visto_em FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id
+      WHERE s.id = ? AND u.id = ?`, t.sid ?? '', t.id);
+    if (u && u.visto_em < daqui(-60_000)) db.run('UPDATE sessoes SET visto_em = ? WHERE id = ?', daqui(0), t.sid);
     return u && t.v === versao(u.senha_hash) ? { ...t, papel: u.papel, profissional_id: u.profissional_id, criador: !!u.criador, empresa_id: u.empresa_id as number } : null;
   } catch { return null; }
 }
@@ -82,6 +106,16 @@ export class AuthGuard implements CanActivate {
 }
 
 const tentativas = new Map<string, { n: number; ate: number }>();
+/** Conta um erro; depois de 10 em 10 minutos, bloqueado() passa a recusar. */
+function errou(chave: string) {
+  const t = tentativas.get(chave), cur = t && t.ate > Date.now() ? t : { n: 0, ate: Date.now() + 10 * 60_000 };
+  cur.n++;
+  tentativas.set(chave, cur);
+}
+function bloqueado(chave: string) {
+  const t = tentativas.get(chave);
+  if (t && t.n >= 10 && t.ate > Date.now()) throw new UnauthorizedException('Muitas tentativas. Aguarde alguns minutos.');
+}
 const cadastros = new Map<string, { n: number; ate: number }>();
 
 @Controller('auth')
@@ -92,17 +126,54 @@ export class AuthController {
   @Post('login')
   login(@Body() body: { email?: string; senha?: string }, @Req() req: any) {
     const ip = req.ip || 'x';
-    const t = tentativas.get(ip);
-    if (t && t.n >= 10 && t.ate > Date.now()) throw new UnauthorizedException('Muitas tentativas. Aguarde alguns minutos.');
+    bloqueado(ip);
     const u = this.db.get<any>('SELECT * FROM usuarios WHERE email = ?', String(body.email || '').toLowerCase().trim());
     if (!u || !bcrypt.compareSync(String(body.senha || ''), u.senha_hash)) {
-      const cur = t && t.ate > Date.now() ? t : { n: 0, ate: Date.now() + 10 * 60_000 };
-      cur.n++;
-      tentativas.set(ip, cur);
+      errou(ip);
       throw new UnauthorizedException('E-mail ou senha inválidos.');
     }
     tentativas.delete(ip);
-    return sessao(u);
+    if (!u.totp) return sessao(this.db, u, req);
+    // Senha certa, falta o segundo fator: este token não abre o painel, só os dois endpoints abaixo.
+    return { etapa: '2fa', desafio: jwt.sign({ id: u.id, v: versao(u.senha_hash), etapa: '2fa' }, secret(), { expiresIn: '5m' }),
+      passkey: !!this.db.get('SELECT 1 FROM usuario_passkeys WHERE usuario_id = ?', u.id) };
+  }
+
+  private segundaEtapa(desafio: any) {
+    let t: any;
+    try { t = jwt.verify(String(desafio || ''), secret()); } catch { /* vencido ou inválido */ }
+    const u = t?.etapa === '2fa' && this.db.get<any>('SELECT * FROM usuarios WHERE id = ?', t.id);
+    if (!u?.totp || t.v !== versao(u.senha_hash)) throw new UnauthorizedException('O tempo para confirmar acabou. Entre de novo.');
+    bloqueado(`2fa:${u.id}`);
+    return u;
+  }
+
+  @Public()
+  @Post('login/codigo')
+  loginCodigo(@Body() b: any, @Req() req: any) {
+    const u = this.segundaEtapa(b?.desafio);
+    if (!conferirCodigo(this.db, u, b?.codigo)) { errou(`2fa:${u.id}`); throw new BadRequestException('Código inválido.'); }
+    tentativas.delete(`2fa:${u.id}`);
+    return sessao(this.db, u, req);
+  }
+
+  @Public()
+  @Post('login/passkey/desafio')
+  loginPasskeyDesafio(@Body() b: any) {
+    const u = this.segundaEtapa(b?.desafio);
+    return { desafio: novoDesafio(`login:${u.id}`), passkeys: this.db.all<any>('SELECT id FROM usuario_passkeys WHERE usuario_id = ?', u.id).map((p) => p.id) };
+  }
+
+  @Public()
+  @Post('login/passkey')
+  loginPasskey(@Body() b: any, @Req() req: any) {
+    const u = this.segundaEtapa(b?.desafio);
+    const p = this.db.get<any>('SELECT * FROM usuario_passkeys WHERE id = ? AND usuario_id = ?', String(b?.resposta?.id || ''), u.id);
+    try {
+      this.db.run('UPDATE usuario_passkeys SET contador = ? WHERE id = ?', conferirPasskey(`login:${u.id}`, b?.resposta, p), p.id);
+    } catch { errou(`2fa:${u.id}`); throw new BadRequestException('Não foi possível confirmar a passkey. Use o código do aplicativo.'); }
+    tentativas.delete(`2fa:${u.id}`);
+    return sessao(this.db, u, req);
   }
 
   /** Cadastro pelo site: cria a barbearia com banco próprio e 48h de teste, e já entra. */
@@ -143,7 +214,7 @@ export class AuthController {
       this.db.tx(() => { this.db.run('DELETE FROM usuarios WHERE id = ?', uid); this.db.run('DELETE FROM plataforma_empresas WHERE id = ?', id); });
       throw e;
     }
-    return sessao(this.db.get('SELECT * FROM usuarios WHERE id = ?', uid));
+    return sessao(this.db, this.db.get('SELECT * FROM usuarios WHERE id = ?', uid), req);
   }
 
   /** Troca o e-mail e, se informada, a senha de quem está logado. */
@@ -161,7 +232,8 @@ export class AuthController {
     if (nova && nova.length < 8) throw new BadRequestException('A nova senha deve ter ao menos 8 caracteres.');
     const senha_hash = nova ? bcrypt.hashSync(nova, 10) : u.senha_hash;
     this.db.run('UPDATE usuarios SET email = ?, senha_hash = ? WHERE id = ?', email, senha_hash, u.id);
-    return sessao({ ...u, email, senha_hash });
+    if (nova) this.db.run('DELETE FROM sessoes WHERE usuario_id = ? AND id <> ?', u.id, req.user.sid);
+    return sessao(this.db, { ...u, email, senha_hash }, req, req.user.sid);
   }
 
   /** Login do profissional (só vê o que é dele): quem administra cria, troca a senha e remove. */
@@ -180,7 +252,8 @@ export class AuthController {
     if ((!u || senha) && senha.length < 8) throw new BadRequestException('A senha deve ter ao menos 8 caracteres.');
     if (this.db.get('SELECT 1 FROM usuarios WHERE email = ? AND id <> ?', email, u?.id ?? 0)) throw new BadRequestException('Esse e-mail já é de outro usuário.');
     if (u) this.db.run('UPDATE usuarios SET nome = ?, email = ?, senha_hash = ? WHERE id = ?', p.nome, email, senha ? bcrypt.hashSync(senha, 10) : u.senha_hash, u.id);
-    else this.db.run("INSERT INTO usuarios (nome, email, senha_hash, papel, empresa_id, profissional_id) VALUES (?, ?, ?, 'profissional', ?, ?)", p.nome, email, bcrypt.hashSync(senha, 10), this.db.empresaId, p.id);
+    if (u && senha) this.db.run('DELETE FROM sessoes WHERE usuario_id = ?', u.id);
+    if (!u) this.db.run("INSERT INTO usuarios (nome, email, senha_hash, papel, empresa_id, profissional_id) VALUES (?, ?, ?, 'profissional', ?, ?)", p.nome, email, bcrypt.hashSync(senha, 10), this.db.empresaId, p.id);
     return { ok: true };
   }
 

@@ -78,7 +78,7 @@ export default function Indicacoes() {
         <>
           <Grid container spacing={2} mb={3}>
             <Grid size={{ xs: 12, md: 6 }}>
-              <Box sx={{ position: 'relative', overflow: 'hidden', height: '100%', borderRadius: 2, p: 3, bgcolor: MARCA.cafe, color: '#F7EEDF',
+              <Box className="nao-inverter" sx={{ position: 'relative', overflow: 'hidden', height: '100%', borderRadius: 2, p: 3, bgcolor: MARCA.cafe, color: '#F7EEDF',
                 backgroundImage: 'radial-gradient(80% 90% at 0% 0%, rgba(var(--nv-destaque-rgb),.22), transparent 65%)' }}>
                 <Box sx={{ position: 'absolute', right: 24, top: 0, bottom: 0, width: 16, background: FAIXA_POSTE, opacity: 0.85 }} />
                 <Typography sx={{ fontSize: 11, fontWeight: 800, letterSpacing: 2.4, color: MARCA.latao }}>SEU CRÉDITO DISPONÍVEL</Typography>

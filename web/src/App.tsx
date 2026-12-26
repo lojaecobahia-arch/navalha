@@ -24,6 +24,7 @@ import PlanoForm from './pages/PlanoForm';
 import Saque from './pages/Saque';
 import TransacoesFin from './pages/TransacoesFin';
 import Cadastro from './pages/Cadastro';
+import { EditarUsuario, Seguranca } from './pages/Usuario';
 import MeusGanhos from './pages/MeusGanhos';
 import Comandas from './pages/Comandas';
 import FecharComanda from './pages/FecharComanda';
@@ -144,6 +145,8 @@ function Painel() {
           <Route path="/empresa/meu-plano" element={<MeuPlano />} />
           <Route path="/empresa/fatura" element={<Fatura />} />
           <Route path="/empresa/configuracoes" element={<MeuPlano />} />
+          <Route path="/usuario/editar" element={<EditarUsuario />} />
+          <Route path="/seguranca" element={<Seguranca />} />
           <Route path="/plataforma" element={<PlataformaPainel />} />
           <Route path="/plataforma/empresas/:id" element={<PlataformaEmpresa />} />
           <Route path="/inteligencia/margens" element={<Modulo chave="margens"><Margens /></Modulo>} />

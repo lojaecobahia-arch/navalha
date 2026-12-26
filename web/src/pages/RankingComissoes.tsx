@@ -110,7 +110,7 @@ export default function RankingComissoes() {
           sx={{ bgcolor: oculto ? 'rgba(var(--nv-destaque-rgb),.18)' : '#fff', textTransform: 'none' }}>Ocultar nomes</Button>
       </Stack>
 
-      <Card sx={{ bgcolor: MARCA.cafe, color: '#fff', p: 3, borderRadius: 3, mb: 2.5 }}>
+      <Card className="nao-inverter" sx={{ bgcolor: MARCA.cafe, color: '#fff', p: 3, borderRadius: 3, mb: 2.5 }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" useFlexGap spacing={1}>
           <Typography fontSize={11} fontWeight={700} letterSpacing={1} color="rgb(var(--nv-destaque-rgb))">RANKING DE COMISSÕES · {per.longo.toUpperCase()}</Typography>
           <Chip size="small" variant="outlined" label={`${r.atual.status === 'rascunho' ? 'Em conferência' : 'Enviado'} · ${profs}`} sx={{ color: '#fff', borderColor: 'rgba(255,255,255,.4)' }} />

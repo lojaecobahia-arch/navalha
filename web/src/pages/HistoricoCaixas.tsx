@@ -120,7 +120,7 @@ export default function HistoricoCaixas() {
                 </Typography>
               )}
             </Box>
-            <Box sx={{ bgcolor: '#353A40', color: '#fff', px: 2, py: 2, mb: 2, textAlign: 'right' }}>
+            <Box className="nao-inverter" sx={{ bgcolor: '#353A40', color: '#fff', px: 2, py: 2, mb: 2, textAlign: 'right' }}>
               <Typography fontSize={18}>Valor inicial {brl(sel.caixa.saldo_inicial)}</Typography>
             </Box>
           </>

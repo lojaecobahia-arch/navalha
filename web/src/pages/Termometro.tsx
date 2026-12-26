@@ -91,7 +91,7 @@ export default function Termometro() {
         ))}
       </Tabs>
 
-      <Card sx={{ p: 4, mb: 3, bgcolor: '#251E16', color: '#fff' }}>
+      <Card className="nao-inverter" sx={{ p: 4, mb: 3, bgcolor: '#251E16', color: '#fff' }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2}>
           <Typography sx={{ fontSize: 13, fontWeight: 700, letterSpacing: 1.5, color: 'var(--nv-primaria-media)', textTransform: 'uppercase' }}>Fechamento de {d.rotulo}</Typography>
           <Chip label={`mês fechado · ${pares} pares`} variant="outlined" sx={{ color: '#fff', borderColor: '#553F29' }} />

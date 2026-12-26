@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Box, Button, Card, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material';
-import MeuAcesso from '../components/MeuAcesso';
+import { Seguranca } from './Usuario';
 import Secao from '../components/Secao';
 import { CardTotal } from '../components/Fin';
-import { api, alertaErro, brl, dataBR } from '../api';
-import { sair, useAppDispatch } from '../store';
+import { api, alertaErro, brl, dataBR, sairDaConta } from '../api';
 
 function Tabela({ cab, linhas, vazio }: { cab: string[]; linhas: (string | number)[][]; vazio: string }) {
   if (!linhas.length) return <Typography color="text.secondary">{vazio}</Typography>;
@@ -20,19 +19,18 @@ function Tabela({ cab, linhas, vazio }: { cab: string[]; linhas: (string | numbe
 
 /** Única tela do login de profissional: as próprias comissões e gorjetas. */
 export default function MeusGanhos() {
-  const dispatch = useAppDispatch();
   const [mes, setMes] = useState('');
   const [d, setD] = useState<any>(null);
-  const [acesso, setAcesso] = useState(false);
+  const [seguranca, setSeguranca] = useState(false);
   useEffect(() => { api.get('/comissoes/minhas', { params: { mes } }).then((r) => setD(r.data)).catch(alertaErro); }, [mes]);
   return (
     <Box sx={{ maxWidth: 1100, mx: 'auto', p: { xs: 2, md: 4 } }}>
       <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={2} mb={3}>
-        <Box><Typography variant="h5">{d?.profissional || 'Meus ganhos'}</Typography><Typography color="text.secondary">Suas comissões e gorjetas</Typography></Box>
-        <Stack direction="row" gap={1}><Button onClick={() => setAcesso(true)}>Meu login e senha</Button><Button variant="outlined" onClick={() => dispatch(sair())}>Sair</Button></Stack>
+        <Box><Typography variant="h5">{d?.profissional || 'Meus ganhos'}</Typography><Typography color="text.secondary">{seguranca ? 'Senha e acesso à conta' : 'Suas comissões e gorjetas'}</Typography></Box>
+        <Stack direction="row" gap={1}><Button onClick={() => setSeguranca(!seguranca)}>{seguranca ? 'Meus ganhos' : 'Segurança'}</Button><Button variant="outlined" onClick={() => sairDaConta()}>Sair</Button></Stack>
       </Stack>
-      {acesso && <MeuAcesso onClose={() => setAcesso(false)} />}
-      {d && <>
+      {seguranca && <Seguranca />}
+      {d && !seguranca && <>
         <Card sx={{ p: 3, mb: 3 }}>
           <TextField type="month" size="small" label="Mês" value={d.mes} onChange={(e) => e.target.value && setMes(e.target.value)} sx={{ mb: 3 }} slotProps={{ inputLabel: { shrink: true } }} />
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: 'repeat(4, 1fr)' }, gap: 3 }}>

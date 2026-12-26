@@ -84,6 +84,12 @@ CREATE TABLE IF NOT EXISTS ia_conversas (id INTEGER PRIMARY KEY, telefone TEXT, 
   intencao TEXT, criado_em TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS totem_eventos (id INTEGER PRIMARY KEY, tipo TEXT NOT NULL, cliente_id INTEGER,
   descricao TEXT NOT NULL, valor REAL, comanda_id INTEGER, agendamento_id INTEGER, forma TEXT, status TEXT NOT NULL DEFAULT 'ok', criado_em TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessoes (id TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE, so TEXT NOT NULL, navegador TEXT NOT NULL,
+  ip TEXT, visto_em TEXT NOT NULL, expira TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS usuario_passkeys (id TEXT PRIMARY KEY, usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE, nome TEXT NOT NULL,
+  publica TEXT NOT NULL, site TEXT NOT NULL, contador INTEGER NOT NULL, criado_em TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS usuario_contratos (id INTEGER PRIMARY KEY, usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE, nome TEXT NOT NULL,
+  vencimento TEXT NOT NULL, arquivo TEXT, arquivo_nome TEXT, criado_em TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS academia_inscricoes (usuario_id INTEGER NOT NULL, evento_id INTEGER NOT NULL, PRIMARY KEY (usuario_id, evento_id));
 `;
 
@@ -124,6 +130,9 @@ export function estruturaPlataforma(db: DatabaseSync) {
   }
   if (!cols('usuarios').includes('grupo_id')) db.exec('ALTER TABLE usuarios ADD COLUMN grupo_id INTEGER');
   if (!cols('usuarios').includes('profissional_id')) db.exec('ALTER TABLE usuarios ADD COLUMN profissional_id INTEGER'); // só no papel 'profissional'
+  // Meu perfil e verificação em duas etapas (totp: segredo do aplicativo; recuperacao: hashes dos códigos de uso único)
+  for (const [c, t] of [['perfil', 'TEXT'], ['foto', 'TEXT'], ['totp', 'TEXT'], ['totp_pendente', 'TEXT'], ['totp_passo', 'INTEGER NOT NULL DEFAULT 0'], ['recuperacao', 'TEXT']])
+    if (!cols('usuarios').includes(c)) db.exec(`ALTER TABLE usuarios ADD COLUMN ${c} ${t}`);
   if (!cols('usuarios').includes('empresa_id')) db.exec('ALTER TABLE usuarios ADD COLUMN empresa_id INTEGER NOT NULL DEFAULT 1');
   // Cadastro pelo site: acesso = 1 tem login e banco próprios; teste_ate em UTC; pago_ate é o último dia do plano pago
   if (!cols('plataforma_empresas').includes('acesso')) db.exec(`ALTER TABLE plataforma_empresas ADD COLUMN acesso INTEGER NOT NULL DEFAULT 0;

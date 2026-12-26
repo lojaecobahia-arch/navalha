@@ -8,7 +8,7 @@ const storage = {
 };
 import { useDispatch, useSelector, TypedUseSelectorHook } from 'react-redux';
 
-export type Usuario = { id: number; nome: string; email: string; papel: string };
+export type Usuario = { id: number; nome: string; email: string; papel: string; foto?: string | null; notificacoes?: boolean };
 
 const auth = createSlice({
   name: 'auth',
@@ -18,6 +18,7 @@ const auth = createSlice({
       s.token = a.payload.token;
       s.user = a.payload.user;
     },
+    atualizarUsuario: (s, a: PayloadAction<Usuario>) => { s.user = a.payload; },
     sair: (s) => {
       s.token = null;
       s.user = null;
@@ -39,7 +40,7 @@ const ui = createSlice({
   extraReducers: (b) => { b.addCase(auth.actions.entrar, (s) => { s.filial = 1; }); }, // a unidade escolhida era de outra barbearia
 });
 
-export const { entrar, sair } = auth.actions;
+export const { entrar, sair, atualizarUsuario } = auth.actions;
 export const { setFilial, alternarSidebar } = ui.actions;
 
 const root = combineReducers({ auth: auth.reducer, ui: ui.reducer });

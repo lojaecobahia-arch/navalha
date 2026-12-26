@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Avatar, Box, Breadcrumbs, Button, Chip, Dialog, DialogContent, Divider, Collapse, IconButton, Link, List, ListItemButton, ListItemIcon, ListItemText, Menu, MenuItem,
-  Stack, Tooltip, Typography,
+  Stack, Switch, Tooltip, Typography,
 } from '@mui/material';
 import KeyboardDoubleArrowLeft from '@mui/icons-material/KeyboardDoubleArrowLeft';
 import KeyboardDoubleArrowRight from '@mui/icons-material/KeyboardDoubleArrowRight';
@@ -13,11 +13,16 @@ import CardGiftcardOutlined from '@mui/icons-material/CardGiftcardOutlined';
 import WorkspacePremiumOutlined from '@mui/icons-material/WorkspacePremiumOutlined';
 import ContentCut from '@mui/icons-material/ContentCut';
 import CheckCircleOutline from '@mui/icons-material/CheckCircleOutline';
-import { NOME_PLANO, alternarVerComoCliente, liberado, limparPlano, nomePlano, usePlano, verComoCliente } from '../plano';
+import { NOME_PLANO, alternarVerComoCliente, liberado, nomePlano, usePlano, verComoCliente } from '../plano';
 import { MENU, contem, localizar, type Aviso, type ItemMenu } from '../menu';
-import { alternarSidebar, sair, useAppDispatch, useAppSelector } from '../store';
-import { api, dataBR, iniciais } from '../api';
-import MeuAcesso from './MeuAcesso';
+import { alternarSidebar, useAppDispatch, useAppSelector } from '../store';
+import { api, dataBR, iniciais, sairDaConta, socket, toast } from '../api';
+import AccountCircleOutlined from '@mui/icons-material/AccountCircleOutlined';
+import ChevronRight from '@mui/icons-material/ChevronRight';
+import DarkModeOutlined from '@mui/icons-material/DarkModeOutlined';
+import Logout from '@mui/icons-material/Logout';
+import VerifiedUserOutlined from '@mui/icons-material/VerifiedUserOutlined';
+import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
 import { CHAVE_APARENCIA, FAIXA_POSTE, MARCA, lerAparencia } from '../theme';
 
 const TXT = '#EDE3D3', TXT2 = '#A89A89', ATIVO = 'rgba(var(--nv-destaque-rgb),.16)';
@@ -153,10 +158,21 @@ function AvisoPrazo({ empresa }: { empresa: any }) {
   } else if (empresa.pago_ate && Date.parse(empresa.pago_ate) - Date.now() < 5 * 86_400_000) texto = `Seu plano vai até ${dataBR(empresa.pago_ate)}. Renove para não parar.`;
   if (!texto) return null;
   return (
-    <Stack direction="row" alignItems="center" justifyContent="center" flexWrap="wrap" gap={2} sx={{ px: 4, py: 1, bgcolor: MARCA.cafe, color: '#F7EEDF' }}>
+    <Stack direction="row" alignItems="center" className="nao-inverter" justifyContent="center" flexWrap="wrap" gap={2} sx={{ px: 4, py: 1, bgcolor: MARCA.cafe, color: '#F7EEDF' }}>
       <Typography fontWeight={700}>{texto}</Typography>
       <Button size="small" variant="contained" component={RouterLink} to="/empresa/meu-plano#planos">{empresa.status === 'teste' ? 'Escolher plano' : 'Renovar'}</Button>
     </Stack>
+  );
+}
+
+/** Linha do menu do usuário: ícone, título e explicação. */
+function ItemUsuario({ icone, titulo, sub, fim, onClick }: { icone: ReactNode; titulo: string; sub: string; fim?: ReactNode; onClick: () => void }) {
+  return (
+    <MenuItem onClick={onClick} sx={{ py: 1.2, px: 2 }}>
+      <Box sx={{ width: 40, height: 40, borderRadius: 1.5, mr: 1.5, display: 'grid', placeItems: 'center', bgcolor: 'var(--nv-primaria-claro)', color: 'primary.main' }}>{icone}</Box>
+      <Box flex={1}><Typography fontWeight={700} fontSize={15}>{titulo}</Typography><Typography fontSize={13} color="text.secondary">{sub}</Typography></Box>
+      {fim ?? <ChevronRight fontSize="small" color="disabled" />}
+    </MenuItem>
   );
 }
 
@@ -169,7 +185,24 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [secoes, setSecoes] = useState<Record<string, boolean>>({});
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [aviso, setAviso] = useState<ItemMenu | null>(null);
-  const [acesso, setAcesso] = useState(false);
+  const [escuro, setEscuro] = useState(() => localStorage.getItem('navalha_escuro') === '1');
+  useEffect(() => {
+    localStorage.setItem('navalha_escuro', escuro ? '1' : '0');
+    document.documentElement.classList.toggle('escuro', escuro);
+    return () => document.documentElement.classList.remove('escuro'); // login e totem ficam claros
+  }, [escuro]);
+  useEffect(() => {
+    if (!user?.notificacoes) return;
+    const avisar = (d: any) => {
+      if (!d?.novo || d.por === user.id) return;
+      toast(`Novo agendamento: ${d.novo}`, 'info');
+      // No Android o navegador só aceita notificação por service worker: lá fica o aviso na tela.
+      try { if (document.hidden && Notification.permission === 'granted') new Notification('Novo agendamento', { body: d.novo }); } catch { /* sem suporte */ }
+    };
+    socket.on('agenda:alterada', avisar);
+    return () => { socket.off('agenda:alterada', avisar); };
+  }, [user?.notificacoes, user?.id]);
+  const irPara = (p: string) => { setAnchor(null); nav(p); };
   const plano = usePlano();
   const trilha = pathname === '/' ? ['Visão do Dono'] : localizar(pathname);
   const larg = curto ? 88 : LARG;
@@ -186,7 +219,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   return (
     <Box sx={{ display: 'flex', minHeight: '100vh' }}>
-      <Box component="nav" sx={{ width: larg, flexShrink: 0, bgcolor: MARCA.cafe, color: TXT, backgroundImage: 'radial-gradient(120% 60% at 0% 0%, rgba(var(--nv-destaque-rgb),.10), transparent 60%)', borderRight: '1px solid #000', position: 'fixed', top: 0, bottom: 0, display: 'flex', flexDirection: 'column', transition: 'width .2s' }}>
+      <Box component="nav" className="nao-inverter" sx={{ width: larg, flexShrink: 0, bgcolor: MARCA.cafe, color: TXT, backgroundImage: 'radial-gradient(120% 60% at 0% 0%, rgba(var(--nv-destaque-rgb),.10), transparent 60%)', borderRight: '1px solid #000', position: 'fixed', top: 0, bottom: 0, display: 'flex', flexDirection: 'column', transition: 'width .2s' }}>
         <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ px: 3, height: 90, borderBottom: '1px solid rgba(255,255,255,.07)' }}>
           <Link component={RouterLink} to="/" underline="none" color="inherit"><Logo curto={curto} /></Link>
           <IconButton onClick={() => dispatch(alternarSidebar())} size="small" sx={{ color: TXT2 }}>
@@ -242,18 +275,25 @@ export default function Layout({ children }: { children: ReactNode }) {
             ))}
           </Breadcrumbs>
           <Stack direction="row" alignItems="center" spacing={1.5} sx={{ cursor: 'pointer' }} onClick={(e) => setAnchor(e.currentTarget)}>
-            <Avatar sx={{ bgcolor: MARCA.cafe, color: MARCA.latao, fontWeight: 800, border: `2px solid ${MARCA.latao}` }}>{iniciais(user?.nome || '?')}</Avatar>
+            <Avatar className="nao-inverter" src={user?.foto || undefined} sx={{ bgcolor: MARCA.cafe, color: MARCA.latao, fontWeight: 800, border: `2px solid ${MARCA.latao}` }}>{iniciais(user?.nome || '?')}</Avatar>
             <Typography fontWeight={600} fontSize={17}>{user?.nome}</Typography>
             <ExpandMore />
           </Stack>
           <AvisoPlano titulo={aviso?.titulo || ''} aviso={aviso?.aviso || null} onClose={() => setAviso(null)} />
-          {acesso && <MeuAcesso onClose={() => setAcesso(false)} />}
-          <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
-            <MenuItem disabled>{user?.email}</MenuItem>
-            <MenuItem onClick={() => { setAnchor(null); setAcesso(true); }}>Meu login e senha</MenuItem>
-            {plano?.criador && <MenuItem onClick={() => { setAnchor(null); alternarVerComoCliente(); }}>
-              {verComoCliente() ? 'Voltar a ver tudo (criador)' : 'Ver como a barbearia vê'}</MenuItem>}
-            <MenuItem onClick={() => { setAnchor(null); limparPlano(); dispatch(sair()); nav('/login'); }}>Sair</MenuItem>
+          <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)} slotProps={{ paper: { sx: { width: 320, borderRadius: 3, mt: 1 } } }}>
+            <Stack component="li" direction="row" spacing={1.5} alignItems="center" sx={{ px: 2, py: 1.5 }}>
+              <Avatar className="nao-inverter" src={user?.foto || undefined} sx={{ width: 48, height: 48, bgcolor: MARCA.cafe, color: MARCA.latao, fontWeight: 800 }}>{iniciais(user?.nome || '?')}</Avatar>
+              <Box minWidth={0}><Typography fontWeight={700} noWrap>{user?.nome}</Typography><Typography fontSize={13} color="text.secondary" noWrap>{user?.email}</Typography></Box>
+            </Stack>
+            <Divider component="li" />
+            <ItemUsuario icone={<AccountCircleOutlined />} titulo="Meu Perfil" sub="Atualize suas informações" onClick={() => irPara('/usuario/editar')} />
+            <ItemUsuario icone={<VerifiedUserOutlined />} titulo="Segurança" sub="Senha e acesso à conta" onClick={() => irPara('/seguranca')} />
+            <ItemUsuario icone={<DarkModeOutlined />} titulo="Modo escuro" sub="Aparência do painel" onClick={() => setEscuro(!escuro)}
+              fim={<Switch checked={escuro} tabIndex={-1} slotProps={{ input: { 'aria-label': 'Modo escuro' } }} />} />
+            {plano?.criador && <ItemUsuario icone={<VisibilityOutlined />} titulo={verComoCliente() ? 'Ver tudo' : 'Ver como a barbearia'} sub={verComoCliente() ? 'Voltar à visão de criador' : 'Painel com as travas do plano'}
+              onClick={() => { setAnchor(null); alternarVerComoCliente(); }} />}
+            <Divider component="li" />
+            <MenuItem onClick={() => { setAnchor(null); nav('/login'); sairDaConta(); }} sx={{ color: 'error.main', fontWeight: 700, py: 1.2 }}><Logout fontSize="small" sx={{ mr: 1.5 }} />Sair da conta</MenuItem>
           </Menu>
         </Stack>
         {plano && !plano.criador && <AvisoPrazo empresa={plano.empresa} />}

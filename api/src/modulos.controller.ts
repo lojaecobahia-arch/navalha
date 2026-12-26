@@ -35,7 +35,7 @@ function gravar(db: Db, chave: string, valor: any) {
 export class ModulosController {
   private atendente: Atendente;
   constructor(private db: Db, private ev: EventsGateway) {
-    this.atendente = new Atendente(db, (data) => ev.emit('agenda:alterada', { data }));
+    this.atendente = new Atendente(db, (data, novo) => ev.emit('agenda:alterada', { data, novo }));
   }
 
   // ───────── Margens ─────────

@@ -19,6 +19,9 @@ api.interceptors.response.use(
   },
 );
 
+/** Sair da conta: encerra a sessão no servidor e volta ao login, mesmo sem internet. */
+export const sairDaConta = () => api.delete('/usuario/sessoes/atual', { timeout: 3000 }).catch(() => {}).finally(() => store.dispatch(sair()));
+
 export const erroMsg = (e: any) => {
   const m = e?.response?.data?.message;
   return Array.isArray(m) ? m.join('\n') : m || e?.message || 'Erro inesperado.';

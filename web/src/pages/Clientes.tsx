@@ -17,8 +17,8 @@ export const mascaraTelefone = (s: string) => {
   if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 };
-const mascaraCpf = (s: string) => so(s).slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/(\d{3})-?(\d{1,2})$/, '$1-$2');
-const mascaraCep = (s: string) => so(s).slice(0, 8).replace(/(\d{5})(\d)/, '$1-$2');
+export const mascaraCpf = (s: string) => so(s).slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/(\d{3})-?(\d{1,2})$/, '$1-$2');
+export const mascaraCep = (s: string) => so(s).slice(0, 8).replace(/(\d{5})(\d)/, '$1-$2');
 
 function BotaoExportar({ onClick }: { onClick: () => void }) {
   return <Button variant="contained" size="small" startIcon={<Description />} onClick={onClick} sx={{ bgcolor: COR.azul, px: 2, py: 1 }}>Exportar todos</Button>;

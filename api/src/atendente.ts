@@ -9,7 +9,7 @@
 import { Db } from './db';
 import { auditar } from './auditoria';
 import { trocarTags } from './marketing.controller';
-import { addDays, agoraLocal, hm, pad, toMin, ymd } from './util';
+import { addDays, agoraLocal, hm, pad, toMin, ymd, textoNovo } from './util';
 
 type Opcao = { prof_id: number; data: string; hora: string };
 export type Estado = {
@@ -36,7 +36,7 @@ const SIM = /^(sim|s|ss|pode|pode sim|pode ser|confirmo|confirma|confirmado|conf
 const NAO = /^(nao|n|negativo|nem|melhor nao|prefiro outro|outro horario|outro)\b/;
 
 export class Atendente {
-  constructor(private db: Db, private avisarAgenda: (data: string) => void) {}
+  constructor(private db: Db, private avisarAgenda: (data: string, novo?: string) => void) {}
 
   // ───────── configuração ─────────
   config() {
@@ -439,7 +439,7 @@ export class Atendente {
         prof.filial_id, prof.id, cli.id, s.nome, inicio, fim, comPlano, 'Marcado pela Navalha IA').lastInsertRowid);
       auditar(this.db, { entidade: 'agendamento', id, nome: cli.nome, data: inicio }, 'Navalha IA (WhatsApp)', 'Criação');
     }
-    this.avisarAgenda(p.data);
+    this.avisarAgenda(p.data, e.remarcar_id ? undefined : textoNovo(cli.nome, s.nome, inicio));
     const remarcou = !!e.remarcar_id;
     for (const k of Object.keys(e)) delete (e as any)[k];
     e.etapa = 'livre';

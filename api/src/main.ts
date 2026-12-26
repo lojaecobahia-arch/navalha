@@ -6,6 +6,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Db } from './db';
 import { AuthController, AuthGuard, EmpresaInterceptor } from './auth';
+import { UsuarioController } from './usuario.controller';
 import { EventsGateway } from './events.gateway';
 import { DashboardController } from './dashboard.controller';
 import { AgendaController } from './agenda.controller';
@@ -30,7 +31,7 @@ import { CalendariosController } from './calendarios.controller';
 import { NavalhaPayController, PlanosController, PreAprovadosController, PreCanceladosController } from './navalhapay.controller';
 
 @Module({
-  controllers: [AuthController, DashboardController, AgendaController, FeriadosController, AssinaturasController,
+  controllers: [AuthController, UsuarioController, DashboardController, AgendaController, FeriadosController, AssinaturasController,
     CadastrosController, ProdutosController, ComandasController, BarController, CaixaController, FinanceiroCadastrosController, FinanceiroController,
     PreAprovadosController, PreCanceladosController, CalendariosController, PlanosController, NavalhaPayController,
     ClientesController, ClientesBloqueadosController, ClientesRecomprasController, EstoqueController, AuditoriasController, ComissoesController,

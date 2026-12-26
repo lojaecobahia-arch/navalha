@@ -249,6 +249,8 @@ export const MENU: Secao[] = [
 /** Devolve a trilha do cabeçalho para a rota atual. */
 /** Cabeçalhos de telas que não são itens do menu (formulários, abas). */
 const ESPECIAIS: [string, string[]][] = [
+  ['/usuario/editar', ['Editar usuário']],
+  ['/seguranca', ['Segurança']],
   ['/assinaturas/pre-aprovado/novo', ['Criar novo cliente com plano pré aprovado']],
   ['/assinaturas/pre-cancelado/novo', ['Criar novo cliente com plano pré cancelado']],
   ['/assinaturas/planos/editar/', ['Assinaturas', 'Planos', 'Editar plano']],

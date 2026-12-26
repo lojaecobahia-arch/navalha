@@ -246,7 +246,7 @@ function Detalhe({ id, fechar, mudou, trocar }: { id: number; fechar: () => void
           </Grid>
         ))}
       </Grid>
-      <Card sx={{ bgcolor: MARCA.cafe, color: '#fff', p: 3, borderRadius: 3, mb: 2.5 }}>
+      <Card className="nao-inverter" sx={{ bgcolor: MARCA.cafe, color: '#fff', p: 3, borderRadius: 3, mb: 2.5 }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center">
           <Typography fontSize={11} fontWeight={700} letterSpacing={1} color="rgb(var(--nv-destaque-rgb))">FECHAMENTO DE {dataBR(f.de)} A {dataBR(f.ate)}</Typography>
           <Situacao f={{ ...f, contas: f.pagamentos.length, pagas }} />

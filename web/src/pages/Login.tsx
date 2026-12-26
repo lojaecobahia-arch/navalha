@@ -6,11 +6,23 @@ import { FAIXA_POSTE, MARCA } from '../theme';
 import ContentCut from '@mui/icons-material/ContentCut';
 import { useState } from 'react';
 import { api, erroMsg } from '../api';
+import { entrarComPasskey, temPasskey } from '../passkey';
 import { entrar, useAppDispatch } from '../store';
 
 export default function Login() {
   const dispatch = useAppDispatch();
   const [erro, setErro] = useState('');
+  const [etapa, setEtapa] = useState<{ desafio: string; passkey: boolean } | null>(null); // senha certa, falta o segundo fator
+  const [codigo, setCodigo] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const segunda = async (pedido: () => Promise<any>) => {
+    setErro(''); setEnviando(true);
+    try { dispatch(entrar(await pedido())); } catch (e: any) {
+      if (e?.response?.status === 401) setEtapa(null);
+      setErro(e?.name === 'NotAllowedError' ? 'A confirmação foi cancelada. Tente de novo ou use o código do aplicativo.' : erroMsg(e));
+      setEnviando(false);
+    }
+  };
   const f = useFormik({
     initialValues: { email: '', senha: '' },
     validationSchema: Yup.object({
@@ -21,7 +33,7 @@ export default function Login() {
       setErro('');
       try {
         const { data } = await api.post('/auth/login', v);
-        dispatch(entrar(data));
+        if (data.etapa) { setCodigo(''); setEnviando(false); setEtapa(data); } else dispatch(entrar(data));
       } catch (e) {
         setErro(erroMsg(e));
       }
@@ -45,7 +57,7 @@ export default function Login() {
         <Typography sx={{ fontSize: 13, color: '#8C7F70' }}>© {new Date().getFullYear()} Navalha</Typography>
       </Box>
       <Box sx={{ display: 'grid', placeItems: 'center', p: 3 }}>
-        <Box component="form" onSubmit={f.handleSubmit} sx={{ width: '100%', maxWidth: 400 }}>
+        <Box component="form" onSubmit={etapa ? (e: any) => { e.preventDefault(); segunda(() => api.post('/auth/login/codigo', { desafio: etapa.desafio, codigo }).then((r) => r.data)); } : f.handleSubmit} sx={{ width: '100%', maxWidth: 400 }}>
           <Stack spacing={1} mb={4}>
             <Box sx={{ display: { xs: 'grid', md: 'none' }, width: 52, height: 52, borderRadius: '50%', bgcolor: MARCA.cafe, color: MARCA.latao, placeItems: 'center', mb: 1 }}>
               <ContentCut />
@@ -53,7 +65,14 @@ export default function Login() {
             <Typography variant="h4">Navalha</Typography>
             <Typography color="text.secondary">Gestão de barbearia</Typography>
           </Stack>
-          <Stack spacing={2}>
+          {etapa ? <Stack spacing={2}>
+            {erro && <Alert severity="error">{erro}</Alert>}
+            <Typography>Digite o código do seu aplicativo autenticador, ou um código de recuperação.</Typography>
+            <TextField label="Código" autoFocus required autoComplete="one-time-code" value={codigo} onChange={(e) => setCodigo(e.target.value)} />
+            <Button type="submit" variant="contained" size="large" disabled={enviando} sx={{ py: 1.4 }}>Confirmar</Button>
+            {etapa.passkey && temPasskey() && <Button variant="outlined" size="large" disabled={enviando} onClick={() => segunda(() => entrarComPasskey(etapa.desafio))}>Usar passkey</Button>}
+            <Button onClick={() => { setEtapa(null); setErro(''); }}>Voltar</Button>
+          </Stack> : <Stack spacing={2}>
             {erro && <Alert severity="error">{erro}</Alert>}
             <TextField label="E-mail" name="email" autoComplete="username" value={f.values.email} onChange={f.handleChange} onBlur={f.handleBlur}
               error={f.touched.email && !!f.errors.email} helperText={f.touched.email && f.errors.email} />
@@ -61,7 +80,7 @@ export default function Login() {
               onBlur={f.handleBlur} error={f.touched.senha && !!f.errors.senha} helperText={f.touched.senha && f.errors.senha} />
             <Button type="submit" variant="contained" size="large" disabled={f.isSubmitting} sx={{ py: 1.4 }}>Entrar</Button>
             <Typography textAlign="center">Ainda não usa o Navalha? <Link component={RouterLink} to="/planos">Teste grátis por 48 horas</Link></Typography>
-          </Stack>
+          </Stack>}
         </Box>
       </Box>
     </Box>

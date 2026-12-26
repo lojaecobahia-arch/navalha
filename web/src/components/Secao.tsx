@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Box, Card, Divider, Stack, Typography } from '@mui/material';
 
 /** Cartão de seção no estilo "Título  subtítulo" usado nas telas de cadastro. */
-export default function Secao({ titulo, sub, children, acoes }: { titulo: string; sub?: string; children: ReactNode; acoes?: ReactNode }) {
+export default function Secao({ titulo, sub, children, acoes }: { titulo: string; sub?: ReactNode; children: ReactNode; acoes?: ReactNode }) {
   return (
     <Card sx={{ mb: 3 }}>
       <Stack direction="row" alignItems="baseline" spacing={1} sx={{ px: 4, py: 3 }}>

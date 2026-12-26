@@ -7,6 +7,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <style>.swal2-container { z-index: 2000 !important; }</style>
+    <style>
+      /* Modo escuro: inverte a tela inteira (as telas têm cores próprias) e desfaz em imagens e no que já é escuro. O contrast(1.19) compensa o .92. */
+      html.escuro { filter: invert(.92) hue-rotate(180deg); background: #fff; }
+      html.escuro :is(img, video, canvas, .MuiBackdrop-root, .nao-inverter) { filter: invert(1) hue-rotate(180deg) contrast(1.19); }
+      html.escuro .nao-inverter :is(img, video, canvas, .nao-inverter) { filter: none; }
+      html.escuro .swal2-container.swal2-backdrop-show { background: rgba(255, 255, 255, .4); }
+    </style>
     <title>Navalha · Gestão de Barbearia</title>
   </head>
   <body>

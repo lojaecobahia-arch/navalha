@@ -188,7 +188,7 @@ function migrar(db: DatabaseSync) {
 }
 
 /** Tabelas que valem para todas as barbearias. Todas as outras são de cada barbearia, no arquivo dela. */
-const CENTRAIS = ['usuarios', 'plataforma_empresas', 'plataforma_modulos', 'plataforma_faturas', 'plataforma_solicitacoes',
+const CENTRAIS = ['usuarios', 'sessoes', 'usuario_passkeys', 'usuario_contratos', 'plataforma_empresas', 'plataforma_modulos', 'plataforma_faturas', 'plataforma_solicitacoes',
   'indicacoes', 'indicacao_extrato', 'indicacao_codigos', 'academia_trilhas', 'academia_aulas', 'academia_eventos', 'academia_avaliacoes'];
 
 /**

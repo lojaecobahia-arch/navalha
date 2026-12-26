@@ -219,7 +219,7 @@ export default function AcademiaInicio() {
       <Grid container spacing={3} mb={5}>
         <Grid size={{ xs: 12, lg: 8.5 }}>
           {c ? (
-            <Card sx={{ bgcolor: '#241D18', color: '#fff', p: 4, height: '100%' }}>
+            <Card className="nao-inverter" sx={{ bgcolor: '#241D18', color: '#fff', p: 4, height: '100%' }}>
               <Grid container spacing={3} alignItems="center">
                 <Grid size={{ xs: 12, md: 5.5 }}>
                   <Stack direction="row" spacing={1} alignItems="center" mb={1.5}><AccessTime sx={{ fontSize: 18, color: '#DCC29E' }} />
@@ -247,7 +247,7 @@ export default function AcademiaInicio() {
               </Grid>
             </Card>
           ) : (
-            <Card sx={{ bgcolor: '#241D18', color: '#fff', p: 4, height: '100%' }}>
+            <Card className="nao-inverter" sx={{ bgcolor: '#241D18', color: '#fff', p: 4, height: '100%' }}>
               <Typography fontSize={28} fontWeight={800}>Comece pela primeira trilha</Typography>
               <Typography color="#DFD4C8" mt={1} mb={3}>Escolha uma trilha abaixo. O seu progresso aparece aqui.</Typography>
               {d.trilhas[0] && <Button variant="contained" onClick={() => nav(`/academia/trilha/${d.trilhas[0].id}`)}>Ver {d.trilhas[0].titulo}</Button>}
@@ -404,7 +404,7 @@ export function AcademiaAoVivo() {
     <Casca>
       <Box mb={4}>
         {d.destaque ? (
-          <Card sx={{ p: 4, bgcolor: '#241D18', color: '#fff' }}>
+          <Card className="nao-inverter" sx={{ p: 4, bgcolor: '#241D18', color: '#fff' }}>
             <Stack direction="row" spacing={1} alignItems="center" mb={1}><Box sx={{ width: 10, height: 10, borderRadius: 5, bgcolor: '#22C55E' }} />
               <Typography sx={{ fontSize: 13, fontWeight: 700, letterSpacing: 1.2, color: '#DCC29E' }}>PRÓXIMO AO VIVO</Typography></Stack>
             <Typography fontSize={26} fontWeight={800}>{d.destaque.titulo}</Typography>

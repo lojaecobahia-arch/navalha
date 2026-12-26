@@ -15,7 +15,7 @@ import { liberados } from './plataforma.controller';
 export class WhatsappController {
   private atendente: Atendente;
   constructor(private db: Db, ev: EventsGateway) {
-    this.atendente = new Atendente(db, (data) => ev.emit('agenda:alterada', { data }));
+    this.atendente = new Atendente(db, (data, novo) => ev.emit('agenda:alterada', { data, novo }));
   }
 
   private meta() {

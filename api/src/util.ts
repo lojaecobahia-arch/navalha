@@ -12,6 +12,9 @@ export const toMin = (hhmm: string) => {
 };
 export const isYmd = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 export const isHm = (s: unknown): s is string => typeof s === 'string' && /^\d{2}:\d{2}$/.test(s);
+/** Aviso de agendamento novo (Meu perfil › Habilitar notificações). */
+export const textoNovo = (cliente: string, servico: string, inicio: string) =>
+  `${cliente} · ${servico} · ${inicio.slice(8, 10)}/${inicio.slice(5, 7)} às ${inicio.slice(11, 16)}`;
 /** Data e hora local com segundos: YYYY-MM-DD HH:MM:SS */
 export const agoraLocal = () => {
   const d = new Date();
