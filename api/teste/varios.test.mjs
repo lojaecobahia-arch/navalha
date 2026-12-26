@@ -75,4 +75,14 @@ test('vários atendimentos na comanda', async (t) => {
   // As telas que juntam cliente e comanda continuam respondendo
   for (const u of ['/clientes-recompras', `/relatorios/movimentacoes?de=${dia}&ate=${dia}&cliente=${filho}`, `/relatorios/vendas?de=${dia}&ate=${dia}`, '/visao-dono', '/comandas?filial=1', '/modulos/uso-clube', '/modulos/reajuste', '/modulos/carreira', '/modulos/indicadores', '/inteligencia/termometro'])
     assert.equal((await req('GET', u)).status, 200, u);
+
+  // Visão do Dono: o dia a dia e as origens somam o faturamento do mês; quem tinha horário no dia conta como atendimento
+  const visao = async () => { const v = (await req('GET', '/visao-dono?filial=1')).body; return { v, a: v.diario.origens[0].v, avulsas: v.diario.avulsas }; };
+  const v1 = await visao(), total = v1.v.indicadores.faturamento.v;
+  assert.equal(v1.v.diario.dias.length, new Date().getDate());
+  for (const l of [v1.v.diario.dias, v1.v.diario.origens]) assert.ok(Math.abs(l.reduce((s, x) => s + x.v, 0) - total) < 0.05);
+  const pago = sql('SELECT SUM(valor) v FROM transacoes WHERE comanda_id = ?', c)[0].v;
+  sql("INSERT INTO agendamentos (filial_id, profissional_id, cliente_id, servicos, inicio, fim, status) VALUES (1, ?, ?, 'Corte', ?, ?, 'finalizado')", felipe.id, filho, `${dia}T09:00`, `${dia}T09:30`);
+  const v2 = await visao();
+  igual(v2.a - v1.a, pago); assert.equal(v1.avulsas - v2.avulsas, 1);
 });

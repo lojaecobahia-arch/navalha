@@ -87,6 +87,19 @@ export class VisaoController {
       caixa_aberto: !!this.db.get(`SELECT id FROM caixas WHERE fechado_em IS NULL${fil}`),
     };
 
+    // ── Mês atual dia a dia e de onde veio cada valor
+    const porDia = new Map(this.db.all<any>(`SELECT data, SUM(valor) v FROM transacoes WHERE data BETWEEN ? AND ?${fil} GROUP BY data`, ini, hoje).map((x) => [x.data, x.v]));
+    // A comanda não guarda o agendamento: vale como atendimento se algum cliente dela tinha horário no mesmo dia e unidade
+    const daAgenda = `SELECT c.id FROM comandas c LEFT JOIN comanda_itens i ON i.comanda_id = c.id
+      JOIN agendamentos a ON a.cliente_id = COALESCE(i.cliente_id, c.cliente_id) AND a.filial_id = c.filial_id AND substr(a.inicio,1,10) = c.data AND a.status <> 'faltou'`;
+    const origens = Object.fromEntries(this.db.all<any>(`SELECT CASE WHEN tipo = 'assinatura' THEN 'Assinaturas' WHEN comanda_id IN (${daAgenda}) THEN 'Atendimentos' ELSE 'Comandas e avulsos' END o, SUM(valor) v
+      FROM transacoes WHERE data BETWEEN ? AND ?${fil} GROUP BY o`, ini, hoje).map((x) => [x.o, x.v]));
+    const diario = {
+      dias: Array.from({ length: dia }, (_, i) => { const d = `${ini.slice(0, 8)}${pad(i + 1)}`; return { data: d, v: r2(porDia.get(d) || 0) }; }),
+      avulsas: this.db.get<any>(`SELECT COUNT(*) n FROM comandas WHERE status = 'fechada' AND data BETWEEN ? AND ?${fil} AND id NOT IN (${daAgenda})`, ini, hoje)!.n,
+      origens: ['Atendimentos', 'Comandas e avulsos', 'Assinaturas'].map((nome) => ({ nome, v: r2(origens[nome]), pct: fMes ? r2(((origens[nome] || 0) / fMes) * 100) : 0 })),
+    };
+
     // ── 12 meses por categoria
     const serie: any[] = [];
     for (let i = 11; i >= 0; i--) {
@@ -133,9 +146,9 @@ export class VisaoController {
     if (!hojeBloco.caixa_aberto && agHoje.length) atencao.push({ tipo: 'caixa', titulo: 'Caixa fechado com agenda no dia', detalhe: 'Abra o caixa para receber as comandas', link: '/caixa/fechamento', nivel: 'medio' });
 
     return {
-      data: hoje, dia, dias_mes: diasMes, mes_rotulo: `${MESES[mes - 1]}/${ano}`, comparado_ate: fimAntMesmoDia,
+      data: hoje, dia, dias_mes: diasMes, mes_rotulo: `${MESES[mes - 1]}/${ano}`, comparado_de: iniAnt, comparado_ate: fimAntMesmoDia,
       unidades_lista: this.db.all('SELECT id, nome FROM filiais ORDER BY id'),
-      indicadores, hoje: hojeBloco, serie, mix, unidades, equipe, atencao,
+      indicadores, hoje: hojeBloco, diario, serie, mix, unidades, equipe, atencao,
     };
   }
 }
