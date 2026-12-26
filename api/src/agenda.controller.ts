@@ -197,17 +197,22 @@ export class AgendaController {
     return { ok: true };
   }
 
-  /** Abre a comanda do atendimento já com os serviços, ou devolve a que já foi aberta para ele. */
+  /** Abre a comanda do atendimento já com os serviços, ou devolve a que já foi aberta para ele. Com `comanda_id`, entra numa comanda aberta. */
   @Post('agendamentos/:id/comanda')
-  abrirComanda(@Param('id') id: string, @Req() req: any) {
+  abrirComanda(@Param('id') id: string, @Req() req: any, @Body() b?: any) {
     const a = this.achar(id);
-    if (a.comanda_id && this.db.get('SELECT id FROM comandas WHERE id = ?', a.comanda_id)) return { id: a.comanda_id, nova: false, fora: [] };
-    const c = this.comandas.criar({ cliente_id: a.cliente_id, filial_id: a.filial_id });
+    if (a.comanda_id && this.db.get('SELECT id FROM comandas WHERE id = ?', a.comanda_id)) {
+      if (b?.comanda_id && Number(b.comanda_id) !== a.comanda_id) throw new BadRequestException(`Este horário já está na comanda #${a.comanda_id}.`);
+      return { id: a.comanda_id, nova: false, fora: [] };
+    }
+    const c = b?.comanda_id ? this.db.get<any>("SELECT id FROM comandas WHERE id = ? AND filial_id = ? AND status = 'aberta'", Number(b.comanda_id), a.filial_id)
+      : this.comandas.criar({ cliente_id: a.cliente_id, filial_id: a.filial_id });
+    if (!c) throw new BadRequestException('A comanda precisa estar aberta e ser da mesma filial do agendamento.');
     this.db.run('UPDATE agendamentos SET comanda_id = ? WHERE id = ?', c.id, a.id);
     const fora: string[] = [];
     for (const nome of a.servicos.split(', ')) {
       const s = this.db.get<any>('SELECT id FROM servicos WHERE nome = ?', nome);
-      if (s) this.comandas.addItem(String(c.id), { tipo: 'servico', ref_id: s.id, profissional_id: a.profissional_id });
+      if (s) this.comandas.addItem(String(c.id), { tipo: 'servico', ref_id: s.id, profissional_id: a.profissional_id, cliente_id: a.cliente_id });
       else fora.push(nome);
     }
     auditar(this.db, this.ref(a), req?.user?.nome, 'Alteração', [{ campo: 'Comanda', novo: `#${c.id}` }]);

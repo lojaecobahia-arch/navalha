@@ -7,6 +7,7 @@ import {
 import AddBox from '@mui/icons-material/AddBox';
 import EditNote from '@mui/icons-material/EditNote';
 import DeleteOutline from '@mui/icons-material/DeleteOutline';
+import KeyOutlined from '@mui/icons-material/KeyOutlined';
 import Refresh from '@mui/icons-material/Refresh';
 import Description from '@mui/icons-material/Description';
 import Secao, { baixarCSV } from '../components/Secao';
@@ -46,12 +47,43 @@ const CFG: Record<string, { titulo: string; campos: Campo[] }> = {
   filiais: { titulo: 'Filiais', campos: [{ k: 'nome', t: 'Nome', obrig: true, lista: true }] },
 };
 
+/** Login do profissional: ele entra e vê só as próprias comissões e gorjetas. */
+function AcessoProfissional({ prof, fechar }: { prof: any; fechar: () => void }) {
+  const [atual, setAtual] = useState<string | null | undefined>(undefined);
+  const [f, setF] = useState({ email: '', senha: '' });
+  useEffect(() => { api.get(`/auth/profissionais/${prof.id}`).then((r) => { setAtual(r.data.email); setF({ email: r.data.email || '', senha: '' }); }).catch((e) => { alertaErro(e); fechar(); }); }, [prof.id]);
+  const salvar = async () => {
+    try { await api.put(`/auth/profissionais/${prof.id}`, f); toast('Acesso salvo'); fechar(); } catch (e) { alertaErro(e); }
+  };
+  const remover = async () => {
+    if (!(await confirmar('Remover o acesso?', `${prof.nome} não vai mais conseguir entrar.`))) return;
+    try { await api.delete(`/auth/profissionais/${prof.id}`); toast('Acesso removido'); fechar(); } catch (e) { alertaErro(e); }
+  };
+  if (atual === undefined) return null;
+  return (
+    <Dialog open onClose={fechar} fullWidth maxWidth="xs">
+      <DialogTitle>Acesso de {prof.nome}</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} mt={1}>
+          <span>Com este login, o profissional vê só as próprias comissões e gorjetas.</span>
+          <TextField label="E-mail de login *" type="email" autoComplete="off" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+          <TextField label={atual ? 'Nova senha' : 'Senha *'} type="password" autoComplete="new-password" value={f.senha} onChange={(e) => setF({ ...f, senha: e.target.value })}
+            helperText={atual ? 'Deixe em branco para manter a senha atual.' : 'Pelo menos 8 caracteres.'} />
+        </Stack>
+      </DialogContent>
+      <DialogActions sx={{ p: 2.5 }}>{atual && <Button color="error" onClick={remover} sx={{ mr: 'auto' }}>Remover acesso</Button>}
+        <Button onClick={fechar}>Cancelar</Button><Button variant="contained" onClick={salvar}>Salvar</Button></DialogActions>
+    </Dialog>
+  );
+}
+
 export default function Cadastro() {
   const { tabela = '' } = useParams();
   const cfg = CFG[tabela];
   const [lista, setLista] = useState<any[]>([]);
   const [filiais, setFiliais] = useState<any[]>([]);
   const [q, setQ] = useState('');
+  const [acesso, setAcesso] = useState<any | null>(null);
   const [edit, setEdit] = useState<any | null>(null);
 
   const carregar = useCallback(() => {
@@ -109,6 +141,7 @@ export default function Cadastro() {
               {cols.map((c) => <TableCell key={c.k}>{fmt(c, r[c.k])}</TableCell>)}
               <TableCell sx={{ whiteSpace: 'nowrap' }}>
                 <IconButton onClick={() => setEdit({ ...r })} sx={{ bgcolor: '#1FAF74', color: '#fff', borderRadius: 1.5, mr: 1, '&:hover': { bgcolor: '#17925F' } }}><EditNote /></IconButton>
+                {tabela === 'profissionais' && <IconButton title="Acesso do profissional" aria-label={`Acesso de ${r.nome}`} onClick={() => setAcesso(r)} sx={{ bgcolor: 'primary.main', color: '#fff', borderRadius: 1.5, mr: 1, '&:hover': { bgcolor: 'primary.dark' } }}><KeyOutlined /></IconButton>}
                 <IconButton onClick={() => excluir(r)} sx={{ bgcolor: '#B23A3A', color: '#fff', borderRadius: 1.5, '&:hover': { bgcolor: '#D43266' } }}><DeleteOutline /></IconButton>
               </TableCell>
             </TableRow>
@@ -117,6 +150,7 @@ export default function Cadastro() {
         </TableBody>
       </Table>
 
+      {acesso && <AcessoProfissional prof={acesso} fechar={() => setAcesso(null)} />}
       <Dialog open={!!edit} onClose={() => setEdit(null)} fullWidth maxWidth="sm">
         <DialogTitle>{edit?.id ? 'Editar' : 'Novo'} · {cfg.titulo}</DialogTitle>
         <DialogContent>

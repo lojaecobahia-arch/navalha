@@ -160,7 +160,7 @@ export class RelatoriosController {
     const { de, ate } = periodo(q);
     const p: any[] = [de, ate];
     let w = '';
-    if (num(q.cliente)) { w += ' AND c.cliente_id = ?'; p.push(num(q.cliente)); }
+    if (num(q.cliente)) { w += ' AND ? IN (SELECT c.cliente_id UNION SELECT i.cliente_id FROM comanda_itens i WHERE i.comanda_id = c.id)'; p.push(num(q.cliente)); }
     if (num(q.filial)) { w += ' AND t.filial_id = ?'; p.push(num(q.filial)); }
     if (num(q.profissional)) { w += ' AND EXISTS (SELECT 1 FROM comanda_itens i WHERE i.comanda_id = c.id AND i.profissional_id = ?)'; p.push(num(q.profissional)); }
     const comandas = this.db.all<any>(
@@ -191,10 +191,10 @@ export class RelatoriosController {
     if (num(q.profissional)) { w += ' AND i.profissional_id = ?'; p.push(num(q.profissional)); }
     if (!q.inativos) w += ' AND (i.profissional_id IS NULL OR i.profissional_id IN (SELECT id FROM profissionais WHERE ativo = 1))';
     return this.db.all<any>(
-      `SELECT i.*, c.data, c.filial_id, c.cliente_id, cl.nome cliente, f.nome filial, pr.nome profissional,
+      `SELECT i.*, c.data, c.filial_id, COALESCE(i.cliente_id, c.cliente_id) cliente_id, cl.nome cliente, f.nome filial, pr.nome profissional,
               CASE i.tipo WHEN 'servico' THEN (SELECT categoria FROM servicos WHERE id = i.ref_id) ELSE (SELECT categoria FROM produtos WHERE id = i.ref_id) END categoria
        FROM comanda_itens i JOIN comandas c ON c.id = i.comanda_id JOIN filiais f ON f.id = c.filial_id
-       LEFT JOIN clientes cl ON cl.id = c.cliente_id LEFT JOIN profissionais pr ON pr.id = i.profissional_id
+       LEFT JOIN clientes cl ON cl.id = COALESCE(i.cliente_id, c.cliente_id) LEFT JOIN profissionais pr ON pr.id = i.profissional_id
        WHERE c.status = 'fechada' AND c.data BETWEEN ? AND ?${w}`, ...p);
   }
 
@@ -527,23 +527,24 @@ export class RelatoriosController {
 /** Faturamento: tudo o que entrou no período, com os totais da tela. */
 export function faturamento(db: Db, q: any) {
   const { de, ate } = periodo(q, 365);
-  const p: any[] = [de, ate];
+  const prof = num(q.profissional);
+  const p: any[] = [...(prof ? [prof] : []), de, ate];
   let w = '';
   if (num(q.filial)) { w += ' AND t.filial_id = ?'; p.push(num(q.filial)); }
-  if (num(q.profissional)) {
-    w += ` AND (t.comanda_id IN (SELECT comanda_id FROM comanda_itens WHERE profissional_id = ?) OR (t.tipo = 'assinatura' AND 0))`;
-    p.push(num(q.profissional));
-  }
+  if (prof) { w += ' AND t.comanda_id IN (SELECT comanda_id FROM comanda_itens WHERE profissional_id = ?)'; p.push(prof); }
+  // Com o filtro de profissional, cada pagamento entra só na parte dele: a comanda pode ter vários
+  const valor = !prof ? 't.valor' : `ROUND(t.valor * COALESCE((SELECT SUM(CASE WHEN i.profissional_id = ? THEN i.qtd * i.valor_unit - i.desconto ELSE 0 END) / NULLIF(SUM(i.qtd * i.valor_unit - i.desconto), 0)
+    FROM comanda_itens i WHERE i.comanda_id = t.comanda_id AND (COALESCE(t.categoria, '') NOT IN ('Serviços', 'Produtos') OR i.tipo = CASE t.categoria WHEN 'Produtos' THEN 'produto' ELSE 'servico' END)), 0), 2)`;
   if (q.forma) { w += ' AND t.forma_pagamento = ?'; p.push(q.forma); }
   if (q.origem === 'assinaturas') w += " AND t.tipo = 'assinatura'";
   if (q.origem === 'comandas') w += " AND t.tipo = 'avulso'";
   const txs = db.all<any>(
-    `SELECT t.id, t.data, t.valor, t.tipo, t.forma_pagamento, t.categoria, t.comanda_id, t.assinatura_id, f.nome filial, t.filial_id,
+    `SELECT t.id, t.data, ${valor} valor, t.tipo, t.forma_pagamento, t.categoria, t.comanda_id, t.assinatura_id, f.nome filial, t.filial_id,
             COALESCE(cc.nome, ca.nome) cliente, COALESCE(c.cliente_id, s.cliente_id) cliente_id, pl.nome plano
      FROM transacoes t JOIN filiais f ON f.id = t.filial_id
      LEFT JOIN comandas c ON c.id = t.comanda_id LEFT JOIN clientes cc ON cc.id = c.cliente_id
      LEFT JOIN assinaturas s ON s.id = t.assinatura_id LEFT JOIN clientes ca ON ca.id = s.cliente_id LEFT JOIN planos pl ON pl.id = s.plano_id
-     WHERE t.data BETWEEN ? AND ?${w} ORDER BY t.data DESC, t.id DESC`, ...p);
+     WHERE t.data BETWEEN ? AND ?${w} ORDER BY t.data DESC, t.id DESC`, ...p).filter((t) => t.valor);
   const entradas = txs.filter((t) => t.valor > 0), estornos = txs.filter((t) => t.valor < 0);
   const soma = (l: any[]) => r2(l.reduce((s, t) => s + t.valor, 0));
   const assin = entradas.filter((t) => t.tipo === 'assinatura'), cmd = entradas.filter((t) => t.tipo !== 'assinatura');
@@ -552,7 +553,7 @@ export function faturamento(db: Db, q: any) {
   const pay = assin.filter((t) => t.forma_pagamento === 'credito'), manual = assin.filter((t) => t.forma_pagamento !== 'credito');
   const comandaIds = [...new Set(cmd.map((t) => t.comanda_id).filter(Boolean))];
   const itens = comandaIds.length ? db.all<any>(`SELECT i.*, CASE WHEN i.tipo = 'servico' THEN (SELECT categoria FROM servicos WHERE id = i.ref_id) END cat
-    FROM comanda_itens i WHERE i.comanda_id IN (${comandaIds.join(',')})`) : [];
+    FROM comanda_itens i WHERE i.comanda_id IN (${comandaIds.join(',')})${prof ? ` AND i.profissional_id = ${prof}` : ''}`) : [];
   const serv = itens.filter((i) => i.tipo === 'servico'), prod = itens.filter((i) => i.tipo === 'produto' && i.profissional_id), outros = itens.filter((i) => i.tipo === 'produto' && !i.profissional_id);
   const vi = (l: any[]) => r2(l.reduce((s, i) => s + i.qtd * i.valor_unit, 0));
   const qi = (l: any[]) => l.reduce((s, i) => s + i.qtd, 0);

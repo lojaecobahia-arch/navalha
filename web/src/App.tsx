@@ -24,6 +24,7 @@ import PlanoForm from './pages/PlanoForm';
 import Saque from './pages/Saque';
 import TransacoesFin from './pages/TransacoesFin';
 import Cadastro from './pages/Cadastro';
+import MeusGanhos from './pages/MeusGanhos';
 import Comandas from './pages/Comandas';
 import FecharComanda from './pages/FecharComanda';
 import HistoricoCaixas from './pages/HistoricoCaixas';
@@ -81,6 +82,7 @@ function EmConstrucao() {
 
 export default function App() {
   const token = useAppSelector((s) => s.auth.token);
+  const papel = useAppSelector((s) => s.auth.user?.papel);
   const { pathname } = useLocation();
   if (pathname === '/totem') return <Totem />;
   if (pathname === '/planos') return <PlanosPublicos />;
@@ -93,6 +95,7 @@ export default function App() {
       </Routes>
     );
   }
+  if (papel === 'profissional') return <MeusGanhos />;
   return <Painel />;
 }
 

@@ -32,7 +32,8 @@ export class VisaoController {
 
     const fat = (de: string, ate: string) => this.db.get<any>(`SELECT IFNULL(SUM(valor),0) v FROM transacoes WHERE data BETWEEN ? AND ?${fil}`, de, ate)!.v;
     const porCat = (de: string, ate: string) => this.db.all<any>(`SELECT categoria, IFNULL(SUM(valor),0) v FROM transacoes WHERE data BETWEEN ? AND ?${fil} GROUP BY categoria`, de, ate);
-    const comandas = (de: string, ate: string) => this.db.get<any>(`SELECT COUNT(*) n, COUNT(DISTINCT cliente_id) c FROM comandas WHERE status = 'fechada' AND data BETWEEN ? AND ?${fil}`, de, ate)!;
+    const comandas = (de: string, ate: string) => this.db.get<any>(`SELECT COUNT(*) n, (SELECT COUNT(DISTINCT COALESCE(i.cliente_id, co.cliente_id)) FROM comandas co LEFT JOIN comanda_itens i ON i.comanda_id = co.id
+      WHERE co.status = 'fechada' AND co.data BETWEEN ? AND ?${fil}) c FROM comandas WHERE status = 'fechada' AND data BETWEEN ? AND ?${fil}`, de, ate, de, ate)!;
     const despesas = (de: string, ate: string) => this.db.get<any>(`SELECT IFNULL(SUM(valor),0) v FROM despesas WHERE vencimento BETWEEN ? AND ?${fil}`, de, ate)!.v;
     const atend = (de: string, ate: string) => this.db.get<any>(`SELECT COUNT(*) n, SUM(CASE WHEN status = 'faltou' THEN 1 ELSE 0 END) faltas
       FROM agendamentos WHERE substr(inicio,1,10) BETWEEN ? AND ?${fil}`, de, ate)!;

@@ -80,7 +80,7 @@ export class InteligenciaController {
     const q = (sql: string, ...p: any[]) => this.db.get<any>(sql, ...p) || {};
     const P = Math.max(1, q('SELECT COUNT(*) n FROM profissionais WHERE ativo = 1').n);
     const ass = q("SELECT COALESCE(SUM(valor), 0) v FROM transacoes WHERE tipo = 'assinatura' AND valor > 0 AND data BETWEEN ? AND ?", de, ate).v;
-    const itens = this.db.all<any>(`SELECT i.tipo, i.qtd * i.valor_unit v, c.cliente_id, c.id cmd, CASE WHEN i.tipo = 'servico' THEN (SELECT categoria FROM servicos WHERE id = i.ref_id) END cat
+    const itens = this.db.all<any>(`SELECT i.tipo, i.qtd * i.valor_unit v, COALESCE(i.cliente_id, c.cliente_id) cliente_id, c.id cmd, CASE WHEN i.tipo = 'servico' THEN (SELECT categoria FROM servicos WHERE id = i.ref_id) END cat
       FROM comanda_itens i JOIN comandas c ON c.id = i.comanda_id WHERE c.status = 'fechada' AND c.data BETWEEN ? AND ?`, de, ate);
     const sm = (f: (i: any) => boolean) => itens.filter(f).reduce((s, i) => s + i.v, 0);
     const extras = sm((i) => i.tipo === 'servico' && i.cat === 'Serviços extras'), avulsos = sm((i) => i.tipo === 'servico' && i.cat !== 'Serviços extras'), prod = sm((i) => i.tipo === 'produto');

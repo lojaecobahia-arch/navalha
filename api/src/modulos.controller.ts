@@ -91,9 +91,9 @@ export class ModulosController {
 
   // ───────── Uso do clube ─────────
   private consumo(de: string, ate: string) {
-    return new Map(this.db.all<any>(`SELECT c.cliente_id, COUNT(DISTINCT c.id) visitas, IFNULL(SUM(CASE WHEN i.tipo = 'servico' THEN s.preco * i.qtd END), 0) valor
+    return new Map(this.db.all<any>(`SELECT COALESCE(i.cliente_id, c.cliente_id) cliente_id, COUNT(DISTINCT c.id) visitas, IFNULL(SUM(CASE WHEN i.tipo = 'servico' THEN s.preco * i.qtd END), 0) valor
       FROM comandas c LEFT JOIN comanda_itens i ON i.comanda_id = c.id LEFT JOIN servicos s ON s.id = i.ref_id
-      WHERE c.data BETWEEN ? AND ? AND c.cliente_id IS NOT NULL GROUP BY c.cliente_id`, de, ate).map((r) => [r.cliente_id, r]));
+      WHERE c.data BETWEEN ? AND ? AND COALESCE(i.cliente_id, c.cliente_id) IS NOT NULL GROUP BY COALESCE(i.cliente_id, c.cliente_id)`, de, ate).map((r) => [r.cliente_id, r]));
   }
 
   @Get('uso-clube')
@@ -102,7 +102,7 @@ export class ModulosController {
     const mes = validarMes(mesQ);
     const de = `${mes}-01`, ate = fimDoMes(mes);
     const cons = this.consumo(de, ate);
-    const ultima = new Map(this.db.all<any>('SELECT cliente_id, MAX(data) d FROM comandas WHERE cliente_id IS NOT NULL GROUP BY cliente_id').map((r) => [r.cliente_id, r.d]));
+    const ultima = new Map(this.db.all<any>('SELECT COALESCE(i.cliente_id, c.cliente_id) cliente_id, MAX(c.data) d FROM comandas c LEFT JOIN comanda_itens i ON i.comanda_id = c.id GROUP BY 1').map((r) => [r.cliente_id, r.d]));
     const ass = this.db.all<any>(`SELECT a.id, a.cliente_id, cl.nome cliente, cl.telefone, p.id plano_id, p.nome plano, a.valor FROM assinaturas a
       JOIN clientes cl ON cl.id = a.cliente_id JOIN planos p ON p.id = a.plano_id WHERE a.status = 'ativa' AND a.data_inicio <= ?`, ate).map((a) => {
       const c = cons.get(a.cliente_id) || { visitas: 0, valor: 0 };
@@ -305,7 +305,7 @@ export class ModulosController {
     const serie = [5, 4, 3, 2, 1, 0].map((i) => calc(mesAnterior(mes, i)));
     const de = `${mes}-01`, ate = fimDoMes(mes);
     const profissionais = this.db.all<any>(`SELECT p.id, p.nome, p.cor, IFNULL(SUM(i.valor_unit * i.qtd),0) faturamento, COUNT(DISTINCT c.id) atendimentos,
-      COUNT(DISTINCT c.cliente_id) clientes FROM profissionais p LEFT JOIN comanda_itens i ON i.profissional_id = p.id
+      COUNT(DISTINCT COALESCE(i.cliente_id, c.cliente_id)) clientes FROM profissionais p LEFT JOIN comanda_itens i ON i.profissional_id = p.id
       LEFT JOIN comandas c ON c.id = i.comanda_id AND c.data BETWEEN ? AND ? WHERE p.ativo = 1 AND (c.id IS NOT NULL OR i.id IS NULL)
       GROUP BY p.id ORDER BY faturamento DESC`, de, ate).map((p) => ({ ...p, faturamento: r2(p.faturamento), ticket: p.atendimentos ? r2(p.faturamento / p.atendimentos) : 0 }));
     const hoje = agoraLocal().slice(0, 10);

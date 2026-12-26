@@ -12,7 +12,7 @@ export class EventsGateway {
   /** Cada painel só recebe os avisos da própria barbearia. */
   handleConnection(s: Socket) {
     const u = usuarioDoToken(this.db, String(s.handshake.auth?.token || ''));
-    if (u) s.join(`empresa:${u.empresa_id}`);
+    if (u && u.papel !== 'profissional') s.join(`empresa:${u.empresa_id}`);
   }
 
   emit(evento: string, dados: any) {

@@ -134,6 +134,7 @@ function migrar(db: DatabaseSync) {
   add('comandas', 'gorjeta', 'REAL NOT NULL DEFAULT 0');
   add('comandas', 'gorjeta_forma', 'TEXT');
   add('comandas', 'gorjeta_prof_id', 'INTEGER');
+  add('comanda_itens', 'cliente_id', 'INTEGER'); // cliente atendido; vazio = o cliente da comanda
   // Planos completos (tela Criar planos)
   for (const [c, d] of [['taxa_cashback', 'REAL'], ['qtde_disponivel', 'INTEGER'], ['bloqueio_dias', 'INTEGER'],
     ['max_simultaneos', 'INTEGER NOT NULL DEFAULT 1'], ['periodicidade_dias', 'INTEGER'], ['oculto', 'INTEGER NOT NULL DEFAULT 0'],

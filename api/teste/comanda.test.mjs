@@ -82,13 +82,13 @@ test('fechar comanda', async (t) => {
   assert.deepEqual([re.status, re.desconto, re.pagamentos.length, re.itens.reduce((s, i) => s + i.desconto, 0)], ['aberta', 0, 0, 0]);
   assert.equal(estoque(), antes); assert.equal((await atual()).totalEntradas, 0);
 
-  // Gorjeta: vai para quem fez o serviço e não mexe em total, caixa nem comissão
+  // Gorjeta: com dois profissionais é preciso escolher, e ela não mexe em total, caixa nem comissão
   const pagar = { pagamentos: [{ forma: 'pix', valor: 89.99 }] };
-  for (const g of [{ valor: 10, forma: 'inventada' }, { valor: 10 }, { valor: -1, forma: 'pix' }, { valor: 'x', forma: 'pix' }, { valor: 10, forma: 'pix', profissional_id: 999999 }])
+  for (const g of [{ valor: 10, forma: 'inventada' }, { valor: 10 }, { valor: -1, forma: 'pix' }, { valor: 'x', forma: 'pix' }, { valor: 10, forma: 'pix', profissional_id: 999999 }, { valor: 10, forma: 'pix' }])
     assert.equal((await fechar(c.id, { ...pagar, gorjeta: g })).status, 400, JSON.stringify(g));
   const gorjetas = async () => (await req('GET', '/caixa/gorjetas?filial=1')).body.map((x) => [x.id, x.forma, x.hoje, x.mes]);
   assert.deepEqual(await gorjetas(), []);
-  assert.equal((await fechar(c.id, { ...pagar, gorjeta: { valor: 10.5, forma: 'dinheiro' } })).body.recebido, 89.99);
+  assert.equal((await fechar(c.id, { ...pagar, gorjeta: { valor: 10.5, forma: 'dinheiro', profissional_id: p1.id } })).body.recebido, 89.99);
   const cg = (await req('GET', `/comandas/${c.id}`)).body, cxg = await atual();
   assert.deepEqual([cg.total, cg.gorjeta, cg.gorjeta_forma, cg.gorjeta_profissional], [89.99, 10.5, 'dinheiro', p1.nome]);
   assert.deepEqual([cxg.totalEntradas, cxg.esperadoDinheiro], [89.99, 0]);

@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Post, Put, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, Put, Query, Req } from '@nestjs/common';
+import { Profissional } from './auth';
 import { Db } from './db';
 import { addDays, agoraLocal, isYmd, ymd } from './util';
 
@@ -119,7 +120,7 @@ export class ComissoesController {
       `SELECT i.profissional_id, SUM(i.qtd * i.valor_unit - i.desconto) v
        FROM comanda_itens i JOIN comandas co ON co.id = i.comanda_id
        WHERE co.status = 'fechada' AND i.tipo = 'servico' AND substr(COALESCE(co.fechada_em, co.data), 1, 10) BETWEEN ? AND ?
-         AND EXISTS (SELECT 1 FROM assinaturas a WHERE a.cliente_id = co.cliente_id AND a.data_inicio <= substr(COALESCE(co.fechada_em, co.data), 1, 10)
+         AND EXISTS (SELECT 1 FROM assinaturas a WHERE a.cliente_id = COALESCE(i.cliente_id, co.cliente_id) AND a.data_inicio <= substr(COALESCE(co.fechada_em, co.data), 1, 10)
            AND (a.cancelada_em IS NULL OR substr(a.cancelada_em, 1, 10) >= substr(COALESCE(co.fechada_em, co.data), 1, 10)))
        GROUP BY i.profissional_id`, de, ate);
     const fichas = this.db.all<any>(
@@ -273,6 +274,34 @@ export class ComissoesController {
       this.db.run("UPDATE comissao_fechamentos SET status = 'enviado', enviado_em = ? WHERE id = ?", agoraLocal(), f.id);
     });
     return { ok: true };
+  }
+
+  // ───────────── O que o próprio profissional vê ─────────────
+  @Profissional()
+  @Get('minhas')
+  minhas(@Req() req: any, @Query('mes') m?: string) {
+    // O profissional vem do login, nunca da tela
+    const p = this.db.get<any>('SELECT * FROM profissionais WHERE id = ? AND ativo = 1', Number(req.user.profissional_id) || 0);
+    if (!p) throw new ForbiddenException('Este acesso não está ligado a um profissional ativo.');
+    const dia = ymd(new Date()), mes = /^\d{4}-\d{2}$/.test(m || '') ? m! : dia.slice(0, 7);
+    const itens = this.db.all<any>(
+      `SELECT i.id, co.id comanda, COALESCE(co.fechada_em, co.data) quando, i.tipo, i.descricao, i.qtd, i.qtd * i.valor_unit - i.desconto valor, cl.nome cliente
+       FROM comanda_itens i JOIN comandas co ON co.id = i.comanda_id LEFT JOIN clientes cl ON cl.id = COALESCE(i.cliente_id, co.cliente_id)
+       WHERE co.status = 'fechada' AND i.profissional_id = ? AND substr(COALESCE(co.fechada_em, co.data), 1, 7) = ? ORDER BY quando DESC, i.id DESC`, p.id, mes)
+      .map((i) => { const pct = i.tipo === 'servico' ? p.comissao_servico_pct : p.comissao_produto_pct; return { ...i, valor: r2(i.valor), pct, comissao: r2((i.valor * pct) / 100) }; });
+    const total = (l: any[]) => r2(['servico', 'produto'].reduce((s, t) => {
+      const doTipo = l.filter((i) => i.tipo === t);
+      return s + (doTipo.length ? r2((doTipo.reduce((x, i) => x + i.valor, 0) * doTipo[0].pct) / 100) : 0);
+    }, 0));
+    const gorjeta = (quando: string) => r2(this.db.get<any>("SELECT COALESCE(SUM(gorjeta), 0) v FROM comandas WHERE status = 'fechada' AND gorjeta_prof_id = ? AND fechada_em LIKE ?", p.id, `${quando}%`)!.v);
+    const fechamentos = this.db.all<any>("SELECT id, de, ate FROM comissao_fechamentos WHERE status = 'enviado' ORDER BY de DESC LIMIT 12").flatMap((f) => {
+      const l = this.totais(f.id).linhas.find((x) => x.profissional_id === p.id);
+      return l ? [{ ...f, servicos: l.servicos, pote: l.pote, produtos: l.produtos, ajustes: l.ajustes, total: l.total }] : [];
+    });
+    const hoje = total(this.db.all<any>(
+      `SELECT i.tipo, i.qtd * i.valor_unit - i.desconto valor, CASE i.tipo WHEN 'servico' THEN ? ELSE ? END pct FROM comanda_itens i JOIN comandas co ON co.id = i.comanda_id
+       WHERE co.status = 'fechada' AND i.profissional_id = ? AND substr(COALESCE(co.fechada_em, co.data), 1, 10) = ?`, p.comissao_servico_pct, p.comissao_produto_pct, p.id, dia));
+    return { profissional: p.nome, mes, comissao: { hoje, mes: total(itens) }, gorjetas: { hoje: gorjeta(dia), mes: gorjeta(mes) }, itens, fechamentos };
   }
 
   // ───────────── Ranking ─────────────

@@ -175,6 +175,8 @@ export class CadastrosController {
     try {
       const r = this.db.run(`DELETE FROM ${t} WHERE id = ?`, Number(id));
       if (!r.changes) throw new NotFoundException();
+      // O número pode ser reusado: o login não pode passar para o próximo profissional
+      if (t === 'profissionais') this.db.run("DELETE FROM usuarios WHERE papel = 'profissional' AND profissional_id = ? AND empresa_id = ?", Number(id), this.db.empresaId);
     } catch (e: any) {
       if (e instanceof NotFoundException) throw e;
       throw new BadRequestException('Não é possível excluir: o registro está em uso.');

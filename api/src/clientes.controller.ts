@@ -98,7 +98,7 @@ export class ClientesController {
   remover(@Param('id') id: string) {
     const c = this.db.get<any>('SELECT id FROM clientes WHERE id = ?', Number(id));
     if (!c) throw new NotFoundException('Cliente não encontrado.');
-    const uso = ['agendamentos', 'comandas', 'assinaturas', 'pre_aprovacoes'].some((t) => this.db.get(`SELECT 1 FROM ${t} WHERE cliente_id = ?`, c.id));
+    const uso = ['agendamentos', 'comandas', 'comanda_itens', 'assinaturas', 'pre_aprovacoes'].some((t) => this.db.get(`SELECT 1 FROM ${t} WHERE cliente_id = ?`, c.id));
     if (uso) throw new BadRequestException('Este cliente tem histórico (agendamentos, comandas ou assinaturas) e não pode ser excluído.');
     this.db.tx(() => {
       this.db.run('DELETE FROM cliente_bloqueios WHERE cliente_id = ?', c.id);
@@ -154,12 +154,12 @@ export class ClientesRecomprasController {
     const linhas = this.db.all<any>(
       `SELECT i.id, c.id cliente_id, c.nome, c.telefone, i.descricao item, i.tipo, substr(COALESCE(co.fechada_em, co.data), 1, 10) data_compra,
               COALESCE(s.recompra_dias, p.recompra_dias) dias
-       FROM comanda_itens i JOIN comandas co ON co.id = i.comanda_id JOIN clientes c ON c.id = co.cliente_id
+       FROM comanda_itens i JOIN comandas co ON co.id = i.comanda_id JOIN clientes c ON c.id = COALESCE(i.cliente_id, co.cliente_id)
        LEFT JOIN servicos s ON i.tipo = 'servico' AND s.id = i.ref_id
        LEFT JOIN produtos p ON i.tipo = 'produto' AND p.id = i.ref_id
        WHERE co.status = 'fechada' AND COALESCE(s.recompra_dias, p.recompra_dias) > 0
          AND i.id = (SELECT MAX(i2.id) FROM comanda_itens i2 JOIN comandas co2 ON co2.id = i2.comanda_id
-                     WHERE co2.cliente_id = co.cliente_id AND co2.status = 'fechada' AND i2.tipo = i.tipo AND i2.ref_id = i.ref_id)${cliente ? ' AND co.cliente_id = ?' : ''}`, ...(cliente ? [Number(cliente)] : []));
+                     WHERE COALESCE(i2.cliente_id, co2.cliente_id) = c.id AND co2.status = 'fechada' AND i2.tipo = i.tipo AND i2.ref_id = i.ref_id)${cliente ? ' AND c.id = ?' : ''}`, ...(cliente ? [Number(cliente)] : []));
     return linhas
       .map((l) => {
         const [a, m, d] = l.data_compra.split('-').map(Number);

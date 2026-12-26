@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, CallHandler, CanActivate, Controller, ExecutionContext, Get, HttpException, Injectable, NestInterceptor, Post, Put, Req, SetMetadata,
+  BadRequestException, Body, CallHandler, CanActivate, Controller, Delete, ExecutionContext, ForbiddenException, Get, HttpException, Injectable, NestInterceptor, NotFoundException, Param, Post, Put, Req, SetMetadata,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Observable } from 'rxjs';
@@ -36,12 +36,15 @@ export const Public = () => SetMetadata('public', true);
 /** Rota que continua aberta com o teste ou o plano vencido (ver planos, pagar, trocar a senha). */
 export const SemPlano = () => SetMetadata('semPlano', true);
 
+/** Rota aberta ao login de profissional. Sem isto, ele recebe 403: a lista do que ele pode ver é só o que estiver marcado. */
+export const Profissional = () => SetMetadata('profissional', true);
+
 /** Usuário do token, ou null se o token não vale mais. */
 export function usuarioDoToken(db: Db, token: string) {
   try {
     const t = jwt.verify(token, secret()) as any;
-    const u = db.get<any>('SELECT senha_hash, criador, empresa_id FROM usuarios WHERE id = ?', t.id);
-    return u && t.v === versao(u.senha_hash) ? { ...t, criador: !!u.criador, empresa_id: u.empresa_id as number } : null;
+    const u = db.get<any>('SELECT senha_hash, papel, profissional_id, criador, empresa_id FROM usuarios WHERE id = ?', t.id);
+    return u && t.v === versao(u.senha_hash) ? { ...t, papel: u.papel, profissional_id: u.profissional_id, criador: !!u.criador, empresa_id: u.empresa_id as number } : null;
   } catch { return null; }
 }
 
@@ -68,6 +71,8 @@ export class AuthGuard implements CanActivate {
     const token = h.startsWith('Bearer ') ? h.slice(7) : '';
     req.user = usuarioDoToken(this.db, token);
     if (!req.user) throw new UnauthorizedException('Sessão expirada. Entre novamente.');
+    if (req.user.papel === 'profissional' && !this.reflector.getAllAndOverride<boolean>('profissional', [ctx.getHandler(), ctx.getClass()]))
+      throw new ForbiddenException('Seu acesso mostra só as suas comissões e gorjetas.');
     if (req.user.empresa_id !== 1 && !this.reflector.getAllAndOverride<boolean>('semPlano', [ctx.getHandler(), ctx.getClass()])) {
       const e = this.db.get<any>('SELECT status, teste_ate, pago_ate FROM plataforma_empresas WHERE id = ?', req.user.empresa_id);
       if (!e || !situacao(e).acesso) throw new HttpException('Seu acesso está pausado. Escolha um plano para continuar.', 402);
@@ -143,6 +148,7 @@ export class AuthController {
 
   /** Troca o e-mail e, se informada, a senha de quem está logado. */
   @SemPlano()
+  @Profissional()
   @Put('acesso')
   acesso(@Body() b: { senha_atual?: string; email?: string; nova_senha?: string }, @Req() req: any) {
     const u = this.db.get<any>('SELECT * FROM usuarios WHERE id = ?', req.user.id);
@@ -158,7 +164,34 @@ export class AuthController {
     return sessao({ ...u, email, senha_hash });
   }
 
+  /** Login do profissional (só vê o que é dele): quem administra cria, troca a senha e remove. */
+  @Get('profissionais/:id')
+  acessoProfissional(@Param('id') id: string) {
+    return this.db.get('SELECT email FROM usuarios WHERE profissional_id = ? AND empresa_id = ?', Number(id), this.db.empresaId) || { email: null };
+  }
+
+  @Put('profissionais/:id')
+  salvarProfissional(@Param('id') id: string, @Body() b: { email?: string; senha?: string }) {
+    const p = this.db.get<any>('SELECT id, nome FROM profissionais WHERE id = ?', Number(id));
+    if (!p) throw new NotFoundException('Profissional não encontrado.');
+    const u = this.db.get<any>('SELECT id, senha_hash FROM usuarios WHERE profissional_id = ? AND empresa_id = ?', p.id, this.db.empresaId);
+    const email = String(b?.email || '').toLowerCase().trim().slice(0, 160), senha = String(b?.senha || '');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('Informe um e-mail válido.');
+    if ((!u || senha) && senha.length < 8) throw new BadRequestException('A senha deve ter ao menos 8 caracteres.');
+    if (this.db.get('SELECT 1 FROM usuarios WHERE email = ? AND id <> ?', email, u?.id ?? 0)) throw new BadRequestException('Esse e-mail já é de outro usuário.');
+    if (u) this.db.run('UPDATE usuarios SET nome = ?, email = ?, senha_hash = ? WHERE id = ?', p.nome, email, senha ? bcrypt.hashSync(senha, 10) : u.senha_hash, u.id);
+    else this.db.run("INSERT INTO usuarios (nome, email, senha_hash, papel, empresa_id, profissional_id) VALUES (?, ?, ?, 'profissional', ?, ?)", p.nome, email, bcrypt.hashSync(senha, 10), this.db.empresaId, p.id);
+    return { ok: true };
+  }
+
+  @Delete('profissionais/:id')
+  removerProfissional(@Param('id') id: string) {
+    this.db.run("DELETE FROM usuarios WHERE papel = 'profissional' AND profissional_id = ? AND empresa_id = ?", Number(id), this.db.empresaId);
+    return { ok: true };
+  }
+
   @SemPlano()
+  @Profissional()
   @Get('me')
   me(@Req() req: any) {
     return req.user;

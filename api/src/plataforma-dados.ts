@@ -123,6 +123,7 @@ export function estruturaPlataforma(db: DatabaseSync) {
     db.exec("UPDATE usuarios SET criador = 1 WHERE email = 'admin@barbearia.test'");
   }
   if (!cols('usuarios').includes('grupo_id')) db.exec('ALTER TABLE usuarios ADD COLUMN grupo_id INTEGER');
+  if (!cols('usuarios').includes('profissional_id')) db.exec('ALTER TABLE usuarios ADD COLUMN profissional_id INTEGER'); // só no papel 'profissional'
   if (!cols('usuarios').includes('empresa_id')) db.exec('ALTER TABLE usuarios ADD COLUMN empresa_id INTEGER NOT NULL DEFAULT 1');
   // Cadastro pelo site: acesso = 1 tem login e banco próprios; teste_ate em UTC; pago_ate é o último dia do plano pago
   if (!cols('plataforma_empresas').includes('acesso')) db.exec(`ALTER TABLE plataforma_empresas ADD COLUMN acesso INTEGER NOT NULL DEFAULT 0;

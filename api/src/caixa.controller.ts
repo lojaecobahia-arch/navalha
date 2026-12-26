@@ -36,7 +36,8 @@ export class ComandasController {
     const p: any[] = [filialDe(f)];
     if (s) p.push(s);
     return this.db.all(
-      `SELECT co.*, c.nome cliente, (SELECT COUNT(*) FROM comanda_itens i WHERE i.comanda_id = co.id) itens
+      `SELECT co.*, c.nome cliente, (SELECT COUNT(*) FROM comanda_itens i WHERE i.comanda_id = co.id) itens,
+         (SELECT COUNT(DISTINCT i.cliente_id) FROM comanda_itens i WHERE i.comanda_id = co.id AND i.cliente_id IS NOT co.cliente_id) outros
        FROM comandas co LEFT JOIN clientes c ON c.id = co.cliente_id
        WHERE co.filial_id = ? ${s ? 'AND co.status = ?' : ''} ORDER BY co.status = 'aberta' DESC, co.data DESC, co.id DESC`, ...p);
   }
@@ -56,8 +57,15 @@ export class ComandasController {
       LEFT JOIN profissionais pg ON pg.id = co.gorjeta_prof_id WHERE co.id = ?`, Number(id));
     if (!c) throw new NotFoundException();
     c.itens = this.db.all(
-      `SELECT i.*, p.nome profissional FROM comanda_itens i LEFT JOIN profissionais p ON p.id = i.profissional_id WHERE i.comanda_id = ? ORDER BY i.id`, c.id);
-    c.agendamentos = this.db.all('SELECT a.id, a.inicio, cl.nome cliente FROM agendamentos a LEFT JOIN clientes cl ON cl.id = a.cliente_id WHERE a.comanda_id = ? ORDER BY a.inicio', c.id);
+      `SELECT i.*, COALESCE(i.cliente_id, co.cliente_id) cliente_id, cl.nome cliente, p.nome profissional FROM comanda_itens i JOIN comandas co ON co.id = i.comanda_id
+       LEFT JOIN profissionais p ON p.id = i.profissional_id LEFT JOIN clientes cl ON cl.id = COALESCE(i.cliente_id, co.cliente_id) WHERE i.comanda_id = ? ORDER BY i.id`, c.id);
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    c.comissoes = this.db.all<any>(
+      `SELECT p.id, p.nome, p.comissao_servico_pct sp, p.comissao_produto_pct pp, SUM(CASE WHEN i.tipo = 'servico' THEN i.qtd * i.valor_unit - i.desconto ELSE 0 END) s,
+         SUM(CASE WHEN i.tipo = 'produto' THEN i.qtd * i.valor_unit - i.desconto ELSE 0 END) pr
+       FROM comanda_itens i JOIN profissionais p ON p.id = i.profissional_id WHERE i.comanda_id = ? GROUP BY p.id ORDER BY MIN(i.id)`, c.id)
+      .map((x) => ({ id: x.id, nome: x.nome, servicos: r2(x.s), servicos_pct: x.sp, produtos: r2(x.pr), produtos_pct: x.pp, comissao: r2(r2((x.s * x.sp) / 100) + r2((x.pr * x.pp) / 100)) }));
+    c.agendamentos = this.db.all('SELECT a.id, a.inicio, a.cliente_id, cl.nome cliente FROM agendamentos a LEFT JOIN clientes cl ON cl.id = a.cliente_id WHERE a.comanda_id = ? ORDER BY a.inicio', c.id);
     c.pagamentos = this.db.all('SELECT forma_pagamento forma, SUM(valor) valor FROM transacoes WHERE comanda_id = ? GROUP BY forma_pagamento ORDER BY MIN(id)', c.id);
     return c;
   }
@@ -89,8 +97,10 @@ export class ComandasController {
     } else throw new BadRequestException('Escolha um serviço ou produto.');
     if (b.valor_unit !== undefined && b.valor_unit !== '') preco = dinheiro(b.valor_unit, 'preço');
     const prof = b.profissional_id ? Number(b.profissional_id) : null;
-    this.db.run('INSERT INTO comanda_itens (comanda_id, tipo, ref_id, descricao, qtd, valor_unit, profissional_id, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      c.id, b.tipo, Number(b.ref_id), desc, qtd, preco, prof, agoraSeg());
+    const cliente = b.cliente_id && Number(b.cliente_id) !== c.cliente_id ? Number(b.cliente_id) : null;
+    if (cliente && !this.db.get('SELECT 1 FROM clientes WHERE id = ?', cliente)) throw new BadRequestException('Cliente não encontrado.');
+    this.db.run('INSERT INTO comanda_itens (comanda_id, tipo, ref_id, descricao, qtd, valor_unit, profissional_id, criado_em, cliente_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      c.id, b.tipo, Number(b.ref_id), desc, qtd, preco, prof, agoraSeg(), cliente);
     this.recalcular(c.id);
     if (b.tipo === 'produto') this.ev.emit('bar:alterado', { filial: c.filial_id });
     return this.detalhe(String(c.id));
@@ -99,8 +109,12 @@ export class ComandasController {
   @Delete(':id/itens/:item')
   delItem(@Param('id') id: string, @Param('item') item: string) {
     const c = this.aberta(id);
-    const r = this.db.run('DELETE FROM comanda_itens WHERE id = ? AND comanda_id = ?', Number(item), c.id);
-    if (!r.changes) throw new NotFoundException();
+    const i = this.db.get<any>('SELECT * FROM comanda_itens WHERE id = ? AND comanda_id = ?', Number(item), c.id);
+    if (!i) throw new NotFoundException();
+    this.db.run('DELETE FROM comanda_itens WHERE id = ?', i.id);
+    // Saiu o último item de um cliente adicionado: o horário dele volta a ficar sem comanda
+    if (i.cliente_id && !this.db.get('SELECT 1 FROM comanda_itens WHERE comanda_id = ? AND cliente_id = ?', c.id, i.cliente_id))
+      this.db.run('UPDATE agendamentos SET comanda_id = NULL WHERE comanda_id = ? AND cliente_id = ?', c.id, i.cliente_id);
     this.recalcular(c.id);
     this.ev.emit('bar:alterado', { filial: c.filial_id });
     return this.detalhe(String(c.id));
@@ -142,9 +156,9 @@ export class ComandasController {
     let gProf: number | null = null;
     if (gorjeta) {
       if (!this.db.get("SELECT 1 FROM formas_pagamento WHERE uso = 'comanda' AND ativo = 1 AND chave = ?", String(b.gorjeta.forma || ''))) throw new BadRequestException('Escolha a forma de pagamento da gorjeta.');
-      const comProf = itens.filter((i) => i.profissional_id);
-      gProf = Number(b.gorjeta.profissional_id) || (comProf.find((i) => i.tipo === 'servico') ?? comProf[0])?.profissional_id;
-      if (!comProf.some((i) => i.profissional_id === gProf)) throw new BadRequestException('A gorjeta precisa ser de um profissional que está na comanda.');
+      const profs = [...new Set(itens.filter((i) => i.profissional_id).map((i) => i.profissional_id as number))];
+      gProf = Number(b.gorjeta.profissional_id) || (profs.length === 1 ? profs[0] : 0);
+      if (!profs.includes(gProf)) throw new BadRequestException(gProf ? 'A gorjeta precisa ser de um profissional que está na comanda.' : 'Escolha quem recebe a gorjeta.');
     }
     const principal = [...pags].sort((x, y) => y.valor - x.valor)[0]?.forma ?? null; // o detalhe de cada forma fica nas transações
 
@@ -333,14 +347,14 @@ export class CaixaController {
     return this.db.all<any>('SELECT DISTINCT aberto_por nome FROM caixas WHERE filial_id = ? AND aberto_por IS NOT NULL ORDER BY 1', filialDe(f)).map((r) => r.nome);
   }
 
-  /** Comandas recebidas num caixa, com cliente, primeiro profissional, horário, total e forma de pagamento. */
+  /** Comandas recebidas num caixa, com cliente, profissionais, horário, total e forma de pagamento. */
   @Get(':id/comandas')
   comandasDoCaixa(@Param('id') id: string) {
     const cx = this.db.get<any>('SELECT * FROM caixas WHERE id = ?', Number(id));
     if (!cx) throw new NotFoundException('Caixa não encontrado.');
     const comandas = this.db.all(
       `SELECT co.id, co.fechada_em, co.forma_pagamento, REPLACE(GROUP_CONCAT(DISTINCT COALESCE(fp.nome, t.forma_pagamento)), ',', ' + ') forma, c.nome cliente, SUM(t.valor) total,
-         (SELECT p.nome FROM comanda_itens i JOIN profissionais p ON p.id = i.profissional_id WHERE i.comanda_id = co.id ORDER BY i.id LIMIT 1) profissional
+         (SELECT REPLACE(GROUP_CONCAT(DISTINCT p.nome), ',', ', ') FROM comanda_itens i JOIN profissionais p ON p.id = i.profissional_id WHERE i.comanda_id = co.id) profissional
        FROM transacoes t JOIN comandas co ON co.id = t.comanda_id LEFT JOIN clientes c ON c.id = co.cliente_id
        LEFT JOIN (SELECT chave, MAX(nome) nome FROM formas_pagamento WHERE uso = 'comanda' GROUP BY chave) fp ON fp.chave = t.forma_pagamento
        WHERE t.caixa_id = ? GROUP BY co.id ORDER BY co.fechada_em, co.id`, cx.id);

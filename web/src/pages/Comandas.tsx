@@ -4,6 +4,7 @@ import {
   Alert, Autocomplete, Avatar, Box, Button, Card, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, Link,
   List, ListItemButton, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
+import GroupAdd from '@mui/icons-material/GroupAdd';
 import Add from '@mui/icons-material/Add';
 import DeleteOutline from '@mui/icons-material/DeleteOutline';
 import ContentCut from '@mui/icons-material/ContentCut';
@@ -11,7 +12,7 @@ import Inventory2 from '@mui/icons-material/Inventory2';
 import PointOfSale from '@mui/icons-material/PointOfSale';
 import ReceiptLong from '@mui/icons-material/ReceiptLong';
 import { api, alertaErro, brl, confirmar, dataBR, iniciais, socket, toast } from '../api';
-import { nomeForma } from '../financeiro';
+import { lerDinheiro, nomeForma } from '../financeiro';
 import { useAppSelector } from '../store';
 
 function NovaComanda({ aberto, fechar, criada }: { aberto: boolean; fechar: () => void; criada: (id: number) => void }) {
@@ -53,10 +54,74 @@ function NovaComanda({ aberto, fechar, criada }: { aberto: boolean; fechar: () =
   );
 }
 
+/** Põe mais um cliente na comanda: pelo horário marcado ou escolhendo serviço, valor e profissional. */
+function AdicionarAtendimento({ comanda, op, fechar, pronto }: { comanda: any; op: any; fechar: () => void; pronto: () => void }) {
+  const [clientes, setClientes] = useState<any[]>([]);
+  const [cliente, setCliente] = useState<any>(null); // texto = cliente novo
+  const [ags, setAgs] = useState<any[]>([]);
+  const [ag, setAg] = useState(0);
+  const [servico, setServico] = useState<any>(null);
+  const [valor, setValor] = useState<number | null>(null); // null = preço do cadastro
+  const [prof, setProf] = useState<number | ''>('');
+  const [salvando, setSalvando] = useState(false);
+  const novo = typeof cliente === 'string' ? cliente.trim() : '', idCliente = typeof cliente === 'object' ? cliente?.id : undefined;
+  useEffect(() => { api.get('/cadastros/clientes').then((r) => setClientes(r.data)).catch(alertaErro); }, []);
+  useEffect(() => {
+    let vale = true;
+    setAgs([]); setAg(0);
+    if (idCliente) api.get(`/comandas/agendamentos/${idCliente}`, { params: { filial: comanda.filial_id } }).then((r) => { if (vale) { setAgs(r.data); setAg(r.data[0]?.id || 0); } }).catch(alertaErro);
+    return () => { vale = false; };
+  }, [idCliente, comanda.filial_id]);
+  const salvar = async () => {
+    setSalvando(true);
+    try {
+      if (ag) {
+        const { data } = await api.post(`/agendamentos/${ag}/comanda`, { comanda_id: comanda.id });
+        if (data.fora?.length) toast(`Fora do cadastro, lance à mão: ${data.fora.join(', ')}`, 'info');
+      } else {
+        let cid = idCliente;
+        if (!cid) { cid = (await api.post('/cadastros/clientes', { nome: novo, filial_id: comanda.filial_id })).data.id; setCliente({ id: cid, nome: novo }); }
+        await api.post(`/comandas/${comanda.id}/itens`, { tipo: 'servico', ref_id: servico.id, profissional_id: prof, cliente_id: cid, ...(valor !== null && { valor_unit: valor }) });
+      }
+      pronto();
+    } catch (e) { alertaErro(e); setSalvando(false); }
+  };
+  return (
+    <Dialog open onClose={fechar} fullWidth maxWidth="xs">
+      <DialogTitle>Adicionar atendimento</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2.5} mt={1}>
+          <Autocomplete freeSolo autoSelect options={clientes} value={cliente}
+            onChange={(_, v) => setCliente((typeof v === 'string' && clientes.find((c) => c.nome.trim().toLowerCase() === v.trim().toLowerCase())) || v)} getOptionLabel={(o: any) => (typeof o === 'string' ? o : o.nome)}
+            getOptionKey={(o: any) => (typeof o === 'string' ? o : o.id)} isOptionEqualToValue={(a: any, b: any) => a.id === b.id}
+            renderInput={(p) => <TextField {...p} required label="Cliente atendido" helperText={novo ? `"${novo}" será cadastrado como cliente novo.` : 'Escolha na lista ou digite o nome de quem ainda não tem cadastro.'} />} />
+          {!!ags.length && (
+            <TextField select label="Agendamento" value={ag} onChange={(e) => setAg(Number(e.target.value))}>
+              {ags.map((a) => <MenuItem key={a.id} value={a.id}>{dataBR(a.inicio.slice(0, 10))} {a.inicio.slice(11, 16)} · {a.servicos} · {a.profissional}</MenuItem>)}
+              <MenuItem value={0}>Sem agendamento</MenuItem>
+            </TextField>
+          )}
+          {!ag && <>
+            <Autocomplete options={op.servicos} value={servico} onChange={(_, v) => { setServico(v); setValor(null); }} getOptionLabel={(o: any) => `${o.nome} · ${brl(o.preco)}`}
+              isOptionEqualToValue={(a: any, b: any) => a.id === b.id} renderInput={(p) => <TextField {...p} required label="Serviço" />} />
+            <TextField label="Valor" value={brl(valor ?? servico?.preco ?? 0)} disabled={!servico} onChange={(e) => setValor(lerDinheiro(e.target.value))} inputProps={{ inputMode: 'numeric' }} />
+            <TextField select required label="Profissional" value={prof} onChange={(e) => setProf(Number(e.target.value))}>
+              {op.profissionais.map((p: any) => <MenuItem key={p.id} value={p.id}>{p.nome}</MenuItem>)}
+            </TextField>
+          </>}
+        </Stack>
+      </DialogContent>
+      <DialogActions sx={{ p: 2.5 }}><Button onClick={fechar}>Cancelar</Button>
+        <Button variant="contained" onClick={salvar} disabled={salvando || !(ag || ((idCliente || novo) && servico && prof))}>Adicionar</Button></DialogActions>
+    </Dialog>
+  );
+}
+
 function Detalhe({ id, mudou }: { id: number; mudou: (removida?: boolean) => void }) {
   const [c, setC] = useState<any>(null);
   const [op, setOp] = useState<any>({ servicos: [], produtos: [], profissionais: [] });
-  const [item, setItem] = useState<any>({ tipo: 'servico', ref: null, qtd: 1, profissional_id: '' });
+  const [item, setItem] = useState<any>({ tipo: 'servico', ref: null, qtd: 1, profissional_id: '', cliente_id: '' });
+  const [mais, setMais] = useState(false);
   const filial = useAppSelector((s) => s.ui.filial);
   const nav = useNavigate();
 
@@ -74,7 +139,7 @@ function Detalhe({ id, mudou }: { id: number; mudou: (removida?: boolean) => voi
   const adicionar = async () => {
     if (!item.ref) return;
     try {
-      const { data } = await api.post(`/comandas/${id}/itens`, { tipo: item.tipo, ref_id: item.ref.id, qtd: item.qtd, profissional_id: item.profissional_id || undefined });
+      const { data } = await api.post(`/comandas/${id}/itens`, { tipo: item.tipo, ref_id: item.ref.id, qtd: item.qtd, profissional_id: item.profissional_id || undefined, cliente_id: item.cliente_id || undefined });
       setC(data); setItem({ ...item, ref: null, qtd: 1 }); mudou();
     } catch (e) { alertaErro(e); }
   };
@@ -85,6 +150,11 @@ function Detalhe({ id, mudou }: { id: number; mudou: (removida?: boolean) => voi
     if (!(await confirmar(`Cancelar a comanda #${c.id}?`, 'Os itens serão descartados.'))) return;
     try { await api.delete(`/comandas/${id}`); toast('Comanda cancelada'); mudou(true); } catch (e) { alertaErro(e); }
   };
+
+  // Um bloco por cliente atendido; o cliente da comanda vem primeiro
+  const grupos = [...new Map<number | null, any>([[c.cliente_id, c.cliente], ...c.itens.map((i: any) => [i.cliente_id, i.cliente])] as any).entries()]
+    .map(([cid, nome]) => ({ cid, nome: nome || 'Sem cliente', itens: c.itens.filter((i: any) => i.cliente_id === cid) })).filter((g) => g.itens.length);
+  const varios = grupos.length > 1 || grupos.some((g) => g.cid !== c.cliente_id);
 
   return (
     <Card sx={{ flex: 1, minWidth: 0 }}>
@@ -112,12 +182,27 @@ function Detalhe({ id, mudou }: { id: number; mudou: (removida?: boolean) => voi
             <MenuItem value="">—</MenuItem>
             {op.profissionais.map((p: any) => <MenuItem key={p.id} value={p.id}>{p.nome}</MenuItem>)}
           </TextField>
+          {varios && (
+            <TextField size="small" select label="Cliente" value={grupos.some((g) => g.cid === item.cliente_id) ? item.cliente_id : ''} onChange={(e) => setItem({ ...item, cliente_id: e.target.value })} sx={{ flex: '1 1 160px' }}
+              slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}>
+              <MenuItem value="">{c.cliente || 'Sem cliente'}</MenuItem>
+              {grupos.filter((g) => g.cid && g.cid !== c.cliente_id).map((g) => <MenuItem key={g.cid} value={g.cid!}>{g.nome}</MenuItem>)}
+            </TextField>
+          )}
           <Button variant="contained" startIcon={<Add />} onClick={adicionar} disabled={!item.ref}>Adicionar</Button>
+          <Button variant="outlined" startIcon={<GroupAdd />} onClick={() => setMais(true)}>Adicionar outro cliente</Button>
         </Stack>
       )}
 
       <List disablePadding>
-        {c.itens.map((i: any) => (
+        {grupos.map((g) => <Box key={g.cid ?? 0}>
+          {varios && (
+            <Stack direction="row" justifyContent="space-between" sx={{ px: 3, py: 1, bgcolor: 'action.hover' }}>
+              <Typography fontWeight={700} fontSize={14}>{g.nome}</Typography>
+              <Typography fontWeight={700} fontSize={14}>{brl(g.itens.reduce((s: number, i: any) => s + i.qtd * i.valor_unit - i.desconto, 0))}</Typography>
+            </Stack>
+          )}
+        {g.itens.map((i: any) => (
           <Stack key={i.id} direction="row" alignItems="center" spacing={2} sx={{ px: 3, py: 1.5, borderBottom: '1px solid #F6F3F0' }}>
             {i.tipo === 'servico' ? <ContentCut color="primary" fontSize="small" /> : <Inventory2 color="warning" fontSize="small" />}
             <Box flex={1} minWidth={0}>
@@ -128,9 +213,23 @@ function Detalhe({ id, mudou }: { id: number; mudou: (removida?: boolean) => voi
             {aberta && <IconButton size="small" onClick={() => remover(i)}><DeleteOutline fontSize="small" /></IconButton>}
           </Stack>
         ))}
+        </Box>)}
         {!c.itens.length && <Typography color="text.secondary" sx={{ p: 3 }}>Nenhum item. Adicione serviços ou produtos acima.</Typography>}
       </List>
 
+      {!!c.comissoes.length && (
+        <Box sx={{ px: 3, pt: 2.5 }}>
+          <Typography fontWeight={700} fontSize={14} mb={0.5}>Comissão de cada profissional{aberta && ' (prévia, antes dos descontos)'}</Typography>
+          {c.comissoes.map((p: any) => (
+            <Stack key={p.id} direction="row" justifyContent="space-between" gap={2}>
+              <Typography fontSize={14} color="text.secondary">{p.nome} · {[p.servicos && `serviços ${brl(p.servicos)} × ${p.servicos_pct}%`, p.produtos && `produtos ${brl(p.produtos)} × ${p.produtos_pct}%`].filter(Boolean).join(' + ') || 'sem valor'}</Typography>
+              <Typography fontSize={14} fontWeight={600}>{brl(p.comissao)}</Typography>
+            </Stack>
+          ))}
+        </Box>
+      )}
+
+      {mais && <AdicionarAtendimento comanda={c} op={op} fechar={() => setMais(false)} pronto={() => { setMais(false); carregar(); mudou(); }} />}
       <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ p: 3 }}>
         <Box>
           {!!c.gorjeta && <Typography color="text.secondary" fontSize={14}>Gorjeta à parte: {brl(c.gorjeta)} para {c.gorjeta_profissional} ({nomeForma(c.gorjeta_forma)})</Typography>}
@@ -190,7 +289,7 @@ export default function Comandas() {
             {lista.map((c) => (
               <ListItemButton key={c.id} selected={sel === c.id} onClick={() => setSel(c.id)} sx={{ borderBottom: '1px solid #F6F3F0', py: 1.5 }}>
                 <Box flex={1} minWidth={0}>
-                  <Typography fontWeight={600} noWrap>#{c.id} · {c.cliente || 'Sem cliente'}</Typography>
+                  <Typography fontWeight={600} noWrap>#{c.id} · {c.cliente || 'Sem cliente'}{!!c.outros && ` + ${c.outros}`}</Typography>
                   <Typography fontSize={13} color="text.secondary">{dataBR(c.data)} · {c.itens} item(ns)</Typography>
                 </Box>
                 <Stack alignItems="flex-end">

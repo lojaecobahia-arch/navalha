@@ -28,7 +28,7 @@ function Tabela({ cab, linhas }: { cab: string[]; linhas: (string | number)[][] 
 const Vazio = ({ texto }: { texto: string }) => <Typography variant="h6" textAlign="center" color="text.secondary" py={3}>{texto}</Typography>;
 
 /** Itens de um tipo (serviço ou produto) com o desconto dado em cada um. */
-function Itens({ rotulo, itens, desc, setDesc }: { rotulo: string; itens: any[]; desc: Descontos; setDesc: (d: Descontos) => void }) {
+function Itens({ varios, rotulo, itens, desc, setDesc }: { varios: boolean; rotulo: string; itens: any[]; desc: Descontos; setDesc: (d: Descontos) => void }) {
   const [item, setItem] = useState<number | ''>('');
   const [valor, setValor] = useState(0);
   const sel = itens.find((i) => i.id === item);
@@ -36,7 +36,7 @@ function Itens({ rotulo, itens, desc, setDesc }: { rotulo: string; itens: any[];
   const nome = (i: any) => `${i.descricao} - Item ${i.id}`;
   return (
     <>
-      <Tabela cab={['Profissional', rotulo, 'Valor']} linhas={itens.map((i) => [i.profissional || '—', `${i.qtd > 1 ? `${i.qtd}× ` : ''}${i.descricao}`, brl(bruto(i))])} />
+      <Tabela cab={[...(varios ? ['Cliente'] : []), 'Profissional', rotulo, 'Valor']} linhas={itens.map((i) => [...(varios ? [i.cliente || '—'] : []), i.profissional || '—', `${i.qtd > 1 ? `${i.qtd}× ` : ''}${i.descricao}`, brl(bruto(i))])} />
       <Typography fontWeight={600} mt={4} mb={2}>Descontos</Typography>
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems="flex-start" mb={3}>
         <TextField select fullWidth label={rotulo} value={item} onChange={(e) => { const id = Number(e.target.value); setItem(id); setValor(desc[id] || 0); }}>
@@ -83,13 +83,18 @@ export default function FecharComanda() {
   const tServ = soma(servicos, bruto), dServ = soma(servicos, (i) => desc[i.id] || 0), tProd = soma(produtos, bruto), dProd = soma(produtos, (i) => desc[i.id] || 0);
   const total = cent(tServ - dServ + tProd - dProd);
 
+  // Uma linha por cliente atendido, cada um só com os serviços dele
+  const atendidos = [...new Map<number | null, string>([...c.agendamentos, ...servicos].map((x: any) => [x.cliente_id, x.cliente])).entries()].map(([cid, nome]) => [nome || '—',
+    c.agendamentos.filter((a: any) => a.cliente_id === cid).map((a: any) => quando(a.inicio)).join(', ') || 'Sem agendamento', brl(soma(servicos.filter((i: any) => i.cliente_id === cid), bruto))]);
+  const varios = new Set(c.itens.map((i: any) => i.cliente_id)).size > 1;
+
   let resto = Math.max(0, cent(total - soma(pags, (p) => p.valor ?? 0)));
   const linhas = pags.map((p) => { if (p.valor !== null) return { ...p, valor: p.valor }; const valor = resto; resto = 0; return { ...p, valor }; });
   const diferenca = cent(total - soma(linhas, (p) => p.valor));
   const mudar = (k: number, x: object) => setPags(pags.map((p) => (p.k === k ? { ...p, ...x } : p)));
-  // Quem fez o serviço vem primeiro: é para ele que a gorjeta vai, a não ser que se escolha outro da comanda
+  // Com um profissional só, a gorjeta é dele; com vários, alguém precisa escolher
   const profs = [...new Map<number, string>([...servicos, ...produtos].filter((i: any) => i.profissional_id).map((i: any) => [i.profissional_id, i.profissional])).entries()];
-  const gProf = gor.prof || profs[0]?.[0] || '';
+  const gProf = gor.prof || (profs.length === 1 ? profs[0][0] : '');
   const pronto = c.itens.length > 0 && !!caixaId && (gor.valor === 0 || (!!gor.forma && !!gProf)) && (total === 0 || (diferenca === 0 && linhas.length > 0 && linhas.every((p) => p.forma && p.valor > 0)));
 
   const fechar = async () => {
@@ -108,15 +113,15 @@ export default function FecharComanda() {
   return (
     <Box>
       <Secao titulo="Agendamentos" sub="Agendamentos adicionados na comanda.">
-        {c.agendamentos.length || c.cliente ? <Tabela cab={['Cliente', 'Data e hora do agendamento', 'Total dos serviços']}
-          linhas={c.agendamentos.length ? c.agendamentos.map((a: any) => [a.cliente || '—', quando(a.inicio), brl(tServ)]) : [[c.cliente, 'Sem agendamento', brl(tServ)]]} />
+        {c.agendamentos.length || c.cliente || varios ? <Tabela cab={['Cliente', 'Data e hora do agendamento', 'Total dos serviços']}
+          linhas={atendidos.length ? atendidos : [[c.cliente, 'Sem agendamento', brl(tServ)]]} />
           : <Vazio texto="Nenhum agendamento adicionado!" />}
       </Secao>
       <Secao titulo="Produtos" sub="Produtos adicionados na comanda.">
-        {produtos.length ? <Itens rotulo="Produto" itens={produtos} desc={desc} setDesc={setDesc} /> : <Vazio texto="Nenhum produto adicionado!" />}
+        {produtos.length ? <Itens varios={varios} rotulo="Produto" itens={produtos} desc={desc} setDesc={setDesc} /> : <Vazio texto="Nenhum produto adicionado!" />}
       </Secao>
       <Secao titulo="Serviços" sub="Serviços adicionados na comanda.">
-        {servicos.length ? <Itens rotulo="Serviço" itens={servicos} desc={desc} setDesc={setDesc} /> : <Vazio texto="Nenhum serviço adicionado!" />}
+        {servicos.length ? <Itens varios={varios} rotulo="Serviço" itens={servicos} desc={desc} setDesc={setDesc} /> : <Vazio texto="Nenhum serviço adicionado!" />}
       </Secao>
 
       <Secao titulo="Valores">
@@ -155,7 +160,7 @@ export default function FecharComanda() {
               helperText={gor.forma === 'dinheiro' ? 'Entregue ao profissional: não conta no dinheiro esperado do caixa.' : undefined}>
               {formas.map((f) => <MenuItem key={f.id} value={f.chave}>{f.nome}</MenuItem>)}
             </TextField>
-            <TextField select fullWidth label="Profissional" value={gProf} disabled={!gor.valor || profs.length === 1} onChange={(e) => setGor({ ...gor, prof: Number(e.target.value) })}>
+            <TextField select fullWidth required={gor.valor > 0} label="Quem recebe a gorjeta" value={gProf} disabled={!gor.valor || profs.length === 1} onChange={(e) => setGor({ ...gor, prof: Number(e.target.value) })}>
               {profs.map(([pid, nome]) => <MenuItem key={pid} value={pid}>{nome}</MenuItem>)}
             </TextField>
           </Stack>
